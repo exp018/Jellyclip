@@ -1,0 +1,16 @@
+{
+  "category": "General",
+  "changelog": "Nuova icona del plugin",
+  "description": "Crea clip al volo del contenuto che stai guardando. Le clip restano sul server per un tempo limitato (10 minuti di default).",
+  "guid": "68d6abfa-11eb-4f9f-b204-6889bc708eab",
+  "imagePath": "jellyclip.png",
+  "name": "JellyClip",
+  "overview": "Clip temporanee dal player",
+  "owner": "local",
+  "targetAbi": "12.4.0.0",
+  "timestamp": "2026-12-12T00:00:00.0000000Z",
+  "version": "1.3.1.0",
+  "status": "Active",
+  "autoUpdate": false,
+  "assemblies": [ "Jellyfin.Plugin.JellyClip.dll" ]
+}

@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101010">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" type="image/png" sizes="192x192" href="Icon?v=__JC_VERSION__">
+<link rel="apple-touch-icon" href="Icon?v=__JC_VERSION__">
+<title>JellyClip – Telecomando</title>
+<script src="CommonScript?v=__JC_VERSION__"></script>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #101010; color: #eee; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.35em; margin: 6px 0 2px; display: flex; align-items: center; gap: 8px; }
+  h1 img { width: 1.7em; height: 1.7em; border-radius: 22%; }
+  h2 { font-size: 1.05em; margin: 22px 0 10px; opacity: .85; }
+  .sub { opacity: .65; font-size: .9em; }
+  .card { background: #1e1e1e; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .dev { font-size: .8em; opacity: .7; text-transform: uppercase; letter-spacing: .4px; }
+  .title { font-weight: 600; font-size: 1.05em; margin: 2px 0 8px; }
+  .bar { height: 5px; background: #333; border-radius: 3px; overflow: hidden; position: relative; }
+  .bar > div { height: 100%; background: #00a4dc; }
+  .bar > .recspan { position: absolute; top: 0; background: #e53935; }
+  .time { display: flex; justify-content: space-between; font-size: .82em; opacity: .75; margin: 5px 0 12px; font-variant-numeric: tabular-nums; }
+  button { font: inherit; border: 0; border-radius: 10px; cursor: pointer; color: #fff; }
+  .rec { width: 100%; padding: 16px; font-size: 1.15em; font-weight: 700; background: #2c2c2c; border: 2px solid #e53935; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .rec .dot { width: 14px; height: 14px; border-radius: 50%; background: #e53935; }
+  .rec.on { background: #e53935; border-color: #e53935; }
+  .rec.on .dot { background: #fff; border-radius: 3px; animation: p 1s infinite; }
+  .rec[disabled] { opacity: .6; }
+  @keyframes p { 50% { opacity: .35; } }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .link { background: none; color: #bbb; text-decoration: underline; padding: 4px 0; font-size: .9em; }
+  .clip .meta { font-size: .82em; opacity: .75; margin: 3px 0 10px; }
+  .btn { padding: 10px 16px; background: #444; font-size: .95em; }
+  .btn.primary { background: #00a4dc; }
+  .btn.danger { background: #7a2b2b; }
+  .btn[disabled] { opacity: .6; }
+  .err { color: #ff8a80; }
+  .alt { font-size: .82em; opacity: .85; margin-top: 8px; }
+  .alt a, a { color: #4fc3f7; }
+  .toast { position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%); background: #00a4dc; color: #fff; padding: 10px 18px; border-radius: 20px; max-width: 92vw; text-align: center; z-index: 10; }
+  .toast.e { background: #c62828; }
+  .empty { text-align: center; padding: 26px 14px; opacity: .75; }
+  .actions { display: flex; gap: 8px; }
+  .actions .rec { flex: 1; }
+  .last { flex: 0 0 auto; padding: 0 16px; background: #2c2c2c; border: 2px solid #00a4dc; font-weight: 600; }
+  .last[disabled] { opacity: .6; }
+  #prefs { margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1><img src="Icon?v=__JC_VERSION__" alt="">JellyClip – Telecomando</h1>
+  <div class="sub">Registra una clip di ciò che stai guardando su TV o altre app.</div>
+  <div id="prefs"></div>
+
+  <h2>In riproduzione</h2>
+  <div id="sessions"><div class="card empty">Caricamento...</div></div>
+
+  <h2>Le mie clip</h2>
+  <div id="clips"><div class="card empty">Caricamento...</div></div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var base = location.origin + location.pathname.replace(/\/JellyClip\/Remote\/?$/i, '');
+  var token = null;
+  var state = { sessions: [], max: 300, fetchedAt: 0, settings: {} };
+  var C = window.JellyClipCommon;
+  var busy = {};
+  var downloading = {};
+
+  function fmt(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  function toast(msg, isErr) {
+    var t = document.createElement('div');
+    t.className = 'toast' + (isErr ? ' e' : '');
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, isErr ? 6000 : 3500);
+  }
+  function authHeaders(extra) {
+    var h = { 'Authorization': 'MediaBrowser Token="' + token + '"' };
+    for (var k in extra || {}) h[k] = extra[k];
+    return h;
+  }
+  function api(method, path, body) {
+    return fetch(base + '/' + path, {
+      method: method,
+      headers: authHeaders(body ? { 'Content-Type': 'application/json' } : {}),
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      if (r.status === 401) { showLogin(); throw new Error('Sessione scaduta: accedi di nuovo.'); }
+      if (r.status === 204) return null;
+      return r.text().then(function (t) {
+        var d = null;
+        try { d = t ? JSON.parse(t) : null; } catch (e) { d = t; }
+        if (!r.ok) throw new Error((d && d.Error) || (typeof d === 'string' && d) || ('HTTP ' + r.status));
+        return d;
+      });
+    });
+  }
+
+  var client = {
+    json: api,
+    blob: function (path) {
+      return fetch(base + '/' + path, { headers: authHeaders() }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.blob();
+      });
+    },
+    url: function (path) { return base + '/' + path; }
+  };
+
+  /* Usa il login gia' fatto nel client web di Jellyfin (stesso sito). */
+  function findToken(serverId) {
+    try {
+      var creds = JSON.parse(localStorage.getItem('jellyfin_credentials') || '{}');
+      var servers = (creds.Servers || []).filter(function (s) { return s.AccessToken; });
+      var match = servers.filter(function (s) { return s.Id === serverId; })[0];
+      return (match || servers[0] || {}).AccessToken || null;
+    } catch (e) { return null; }
+  }
+  function showLogin() {
+    document.querySelector('main').innerHTML =
+      '<h1>JellyClip – Telecomando</h1><div class="card empty">Per usare il telecomando devi prima accedere a Jellyfin da questo browser.<br><br>' +
+      '<a href="' + base + '/web/">Accedi a Jellyfin</a>, poi torna su questa pagina.</div>';
+  }
+
+  /* ---------- dispositivi ---------- */
+  function livePos(s) {
+    var p = s.PositionSeconds;
+    if (!s.IsPaused) p += (Date.now() - state.fetchedAt) / 1000;
+    return s.RuntimeSeconds ? Math.min(p, s.RuntimeSeconds) : p;
+  }
+
+  function loadSessions() {
+    return api('GET', 'JellyClip/Remote/Sessions').then(function (d) {
+      state.sessions = d.Sessions || [];
+      state.max = d.MaxClipSeconds;
+      state.settings = d;
+      state.fetchedAt = Date.now();
+      renderSessions();
+    }).catch(function (e) {
+      document.getElementById('sessions').innerHTML = '<div class="card err">' + esc(e.message) + '</div>';
+    });
+  }
+
+  var lastSig = null;
+  function renderSessions() {
+    var box = document.getElementById('sessions');
+    // Ricostruisce il DOM solo se cambia qualcosa di strutturale, cosi' i tocchi non vanno persi.
+    var sig = JSON.stringify(state.sessions.map(function (s) { return [s.SessionId, s.ItemId, s.ItemName, s.DeviceName, s.IsPaused, s.RecordingStartSeconds, !!busy[s.SessionId]]; }));
+    if (sig === lastSig) { tick(); return; }
+    lastSig = sig;
+    if (!state.sessions.length) {
+      box.innerHTML = '<div class="card empty">Nessun dispositivo sta riproducendo qualcosa con il tuo account.<br><span class="sub">Avvia un film o un episodio sulla TV: comparirà qui.</span></div>';
+      return;
+    }
+    var html = '';
+    state.sessions.forEach(function (s) {
+      var recOn = s.RecordingStartSeconds != null;
+      html += '<div class="card" data-sid="' + esc(s.SessionId) + '">' +
+        '<div class="dev">' + esc(s.DeviceName) + ' · ' + esc(s.Client) + (s.IsPaused ? ' · in pausa' : '') + '</div>' +
+        '<div class="title">' + esc(s.ItemName) + '</div>' +
+        '<div class="bar"><div class="pos"></div>' + (recOn ? '<div class="recspan"></div>' : '') + '</div>' +
+        '<div class="time"><span class="cur"></span><span class="tot">' + fmt(s.RuntimeSeconds) + '</span></div>' +
+        '<div class="actions"><button class="rec' + (recOn ? ' on' : '') + '"' + (busy[s.SessionId] ? ' disabled' : '') + '><span class="dot"></span><span class="lbl"></span></button>' +
+        (recOn ? '' : '<button class="last"' + (busy[s.SessionId] ? ' disabled' : '') + '>⟲ ultimi ' + lastSeconds() + ' s</button>') + '</div>' +
+        (recOn ? '<div class="row"><button class="link cancel">Annulla registrazione</button></div>' : '') +
+        '</div>';
+    });
+    box.innerHTML = html;
+    state.sessions.forEach(function (s) {
+      var card = box.querySelector('[data-sid="' + CSS.escape(s.SessionId) + '"]');
+      card.querySelector('.rec').addEventListener('click', function () { toggle(s); });
+      var lb = card.querySelector('.last');
+      if (lb) lb.addEventListener('click', function () { saveLast(s); });
+      var c = card.querySelector('.cancel');
+      if (c) c.addEventListener('click', function () {
+        api('POST', 'JellyClip/Remote/Sessions/' + encodeURIComponent(s.SessionId) + '/Cancel').then(loadSessions).catch(function (e) { toast(e.message, true); });
+      });
+    });
+    tick();
+  }
+
+  function tick() {
+    state.sessions.forEach(function (s) {
+      var card = document.querySelector('[data-sid="' + CSS.escape(s.SessionId) + '"]');
+      if (!card) return;
+      var p = livePos(s);
+      var pct = s.RuntimeSeconds ? (p / s.RuntimeSeconds * 100) : 0;
+      card.querySelector('.pos').style.width = pct + '%';
+      card.querySelector('.cur').textContent = fmt(p);
+      var lbl = card.querySelector('.lbl');
+      if (s.RecordingStartSeconds != null) {
+        var el = Math.max(0, p - s.RecordingStartSeconds);
+        lbl.textContent = 'STOP  ' + fmt(el) + ' / ' + fmt(state.max);
+        var span = card.querySelector('.recspan');
+        if (span && s.RuntimeSeconds) {
+          span.style.left = (s.RecordingStartSeconds / s.RuntimeSeconds * 100) + '%';
+          span.style.width = Math.max(0.5, el / s.RuntimeSeconds * 100) + '%';
+        }
+        if (el >= state.max && !busy[s.SessionId]) { toast('Raggiunta la durata massima: registrazione fermata.'); toggle(s); }
+      } else {
+        lbl.textContent = 'REC';
+      }
+    });
+  }
+
+  function lastSeconds() { return (C && C.prefs().lastSeconds) || 30; }
+
+  /** Ritocco (se attivo) e creazione della clip dalla bozza restituita dal server. */
+  function finish(draft) {
+    if (!C) return api('POST', 'JellyClip/Clips', { ItemId: draft.ItemId, MediaSourceId: draft.MediaSourceId, AudioStreamIndex: draft.AudioStreamIndex, StartSeconds: draft.StartSeconds, EndSeconds: draft.EndSeconds });
+    return C.finishDraft(client, draft, state.settings);
+  }
+
+  function created(clip) {
+    if (!clip) { toast('Clip annullata.'); return; }
+    toast('Clip ' + fmt(clip.StartSeconds) + ' → ' + fmt(clip.StartSeconds + clip.DurationSeconds) + ' in preparazione...');
+    loadClips();
+  }
+
+  function toggle(s) {
+    if (busy[s.SessionId]) return;
+    busy[s.SessionId] = true;
+    var recOn = s.RecordingStartSeconds != null;
+    var action = recOn ? 'Stop' : 'Start';
+    var btn = document.querySelector('[data-sid="' + CSS.escape(s.SessionId) + '"] .rec');
+    if (btn) btn.disabled = true;
+    api('POST', 'JellyClip/Remote/Sessions/' + encodeURIComponent(s.SessionId) + '/' + action).then(function (r) {
+      if (!recOn) { toast('Registrazione avviata da ' + fmt(r.StartSeconds)); return; }
+      busy[s.SessionId] = false;
+      loadSessions();
+      return finish(r).then(created);
+    }).catch(function (e) {
+      toast(e.message, true);
+    }).then(function () {
+      busy[s.SessionId] = false;
+      return loadSessions();
+    });
+  }
+
+  function saveLast(s) {
+    if (busy[s.SessionId]) return;
+    busy[s.SessionId] = true;
+    api('POST', 'JellyClip/Remote/Sessions/' + encodeURIComponent(s.SessionId) + '/Last?seconds=' + lastSeconds()).then(function (draft) {
+      busy[s.SessionId] = false;
+      return finish(draft).then(created);
+    }).catch(function (e) {
+      toast(e.message, true);
+    }).then(function () {
+      busy[s.SessionId] = false;
+    });
+  }
+
+  /* ---------- clip ---------- */
+  var lastClips = '';
+  function loadClips() {
+    return api('GET', 'JellyClip/Clips').then(function (clips) {
+      var json = JSON.stringify(clips);
+      if (json === lastClips) { countdowns(); return; }
+      lastClips = json;
+      var box = document.getElementById('clips');
+      if (!clips.length) { box.innerHTML = '<div class="card empty">Nessuna clip.</div>'; return; }
+      box.innerHTML = '';
+      clips.forEach(function (c) {
+        var el = document.createElement('div');
+        el.className = 'card clip';
+        var meta = fmt(c.StartSeconds) + ' → ' + fmt(c.StartSeconds + c.DurationSeconds) + ' · ' + Math.round(c.DurationSeconds) + ' s';
+        var head = '<div class="title">' + esc(c.ItemName) + '</div>' + (C ? C.chips(c) : '');
+        if (c.Status === 'Ready') {
+          var share = C && C.canShareFiles();
+          el.innerHTML = '<div class="jcx-row"><img class="jcx-thumb" alt=""><div class="jcx-grow">' + head +
+            '<div class="meta">' + meta + ' · ' + (c.SizeBytes / 1048576).toFixed(1) + ' MB · <span data-exp="' + esc(c.ExpiresAt) + '"></span></div></div></div>' +
+            '<div class="row"><button class="btn primary dl">Scarica</button>' + (share ? '<button class="btn sh">Condividi</button>' : '') + '<button class="btn danger del">Elimina</button></div>';
+          if (C) C.loadThumb(client, c, el.querySelector('.jcx-thumb')); else el.querySelector('.jcx-thumb').hidden = true;
+          var dl = el.querySelector('.dl');
+          dl.addEventListener('click', function () { download(c, dl, el); });
+          var sh = el.querySelector('.sh');
+          if (sh) sh.addEventListener('click', function () { C.shareClip(client, c, sh, function (e) { toast('Condivisione non riuscita: ' + e.message, true); }); });
+        } else if (c.Status === 'Processing') {
+          el.innerHTML = head + '<div class="meta">' + meta + ' · <b>in preparazione...</b></div><div class="row"><button class="btn danger del">Annulla</button></div>';
+        } else {
+          el.innerHTML = head + '<div class="meta">' + meta + '</div><div class="err">Errore: ' + esc(c.Error || 'sconosciuto') + '</div><div class="row"><button class="btn danger del">Rimuovi</button></div>';
+        }
+        el.querySelector('.del').addEventListener('click', function () {
+          api('DELETE', 'JellyClip/Clips/' + c.Id).then(loadClips).catch(function (e) { toast(e.message, true); });
+        });
+        box.appendChild(el);
+      });
+      countdowns();
+    }).catch(function (e) {
+      document.getElementById('clips').innerHTML = '<div class="card err">' + esc(e.message) + '</div>';
+    });
+  }
+
+  function countdowns() {
+    document.querySelectorAll('[data-exp]').forEach(function (el) {
+      var left = (new Date(el.getAttribute('data-exp')).getTime() - Date.now()) / 1000;
+      el.textContent = left > 0 ? 'disponibile ancora ' + fmt(left) : 'scaduta';
+    });
+  }
+
+  function download(c, btn, el) {
+    if (downloading[c.Id]) return;
+    downloading[c.Id] = true;
+    btn.disabled = true; btn.textContent = 'Preparo...';
+    api('POST', 'JellyClip/Clips/' + c.Id + '/DownloadTicket').then(function (r) {
+      var link = base + '/' + r.Url;
+      var a = document.createElement('a');
+      a.href = link;
+      a.setAttribute('download', c.FileName || '');
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { a.remove(); }, 1000);
+      btn.textContent = 'Scarica di nuovo';
+      var alt = el.querySelector('.alt') || el.appendChild(Object.assign(document.createElement('div'), { className: 'alt' }));
+      alt.innerHTML = 'Il download non parte? <a target="_blank" rel="noopener" href="' + esc(link) + '">Apri il file</a> e salvalo (link valido 5 minuti).';
+    }).catch(function (e) {
+      btn.textContent = 'Scarica';
+      toast('Download non riuscito: ' + e.message, true);
+    }).then(function () {
+      downloading[c.Id] = false;
+      btn.disabled = false;
+    });
+  }
+
+  /* ---------- avvio ---------- */
+  fetch(base + '/System/Info/Public').then(function (r) { return r.json(); }).catch(function () { return {}; }).then(function (info) {
+    token = findToken(info.Id);
+    if (!token) { showLogin(); return; }
+    if (C) {
+      C.injectCss();
+      document.getElementById('prefs').appendChild(C.prefsControls(function () { lastSig = null; renderSessions(); }));
+    }
+    loadSessions();
+    loadClips();
+    setInterval(function () { if (!document.hidden) loadSessions(); }, 2000);
+    setInterval(function () { if (!document.hidden) loadClips(); }, 3000);
+    setInterval(tick, 250);
+    setInterval(countdowns, 1000);
+  });
+})();
+</script>
+</body>
+</html>

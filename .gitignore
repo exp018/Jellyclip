@@ -1,0 +1,22 @@
+# Segreti: mai su GitHub
+api_jellyfin.txt
+*.key
+.env
+.env.*
+
+# Compilazione e pacchetti (gli zip vanno nelle Release)
+bin/
+obj/
+dist/
+
+# Server di test locale
+scratch_test/
+
+# Editor, strumenti e sistema operativo
+.vs/
+.vscode/
+.idea/
+*.user
+.claude/
+Thumbs.db
+.DS_Store
