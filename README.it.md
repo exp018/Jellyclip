@@ -40,14 +40,28 @@ Conviene aggiungere la pagina alla schermata Home del telefono. La posizione vie
 
 Sui browser del telefono che supportano la condivisione di file (per esempio Chrome e Safari) il pulsante **Condividi** apre il menu di condivisione con il file già allegato (WhatsApp, Telegram...). La prima volta il file viene preparato: se il browser lo chiede, tocca di nuovo **Tocca per condividere**. Sui computer e nell'app Jellyfin il pulsante non compare: usa **Scarica**.
 
-## Installazione (server Docker)
+## Installazione
 
-1. Scarica `JellyClip_<versione>.zip` dalla pagina **Releases** ed estrai i file (`Jellyfin.Plugin.JellyClip.dll`, `meta.json`, `jellyclip.png`) in una cartella
-   `JellyClip_<versione>` dentro la cartella dei plugin: di solito `/config/plugins/`, in alcune installazioni `/config/data/plugins/`
-   (il percorso compare nel log di Jellyfin all'avvio). Elimina prima la cartella della versione precedente.
+1. In Jellyfin apri **Dashboard → Plugin → Gestisci Archivi** e aggiungi un archivio chiamato `JellyClip` con questo indirizzo:
+
+   ```
+   https://github.com/exp018/Jellyclip/releases/latest/download/manifest.json
+   ```
+2. Torna in **Plugin**, scegli **Disponibile**, apri **JellyClip** e installalo.
+3. Riavvia Jellyfin, poi ricarica la pagina del browser.
+
+Jellyfin installa da solo le nuove versioni con la sua attività pianificata di aggiornamento dei plugin; riavvia il server per iniziare a usarle.
+
+**L'avevi già installato a mano?** Elimina la vecchia cartella `JellyClip_<versione>` dalla cartella dei plugin, poi installalo dall'archivio.
+
+<details>
+<summary>Installazione manuale</summary>
+
+1. Scarica `JellyClip_<versione>.zip` dalla pagina **Releases** ed estrai i file (`Jellyfin.Plugin.JellyClip.dll`, `meta.json`, `jellyclip.png`) in una cartella `JellyClip_<versione>` dentro la cartella dei plugin: di solito `/config/plugins/`, in alcune installazioni `/config/data/plugins/` (il percorso compare nel log di Jellyfin all'avvio). Elimina prima la cartella della versione precedente.
 2. Riavvia Jellyfin (Dashboard → Riavvia, oppure `docker restart <container>`).
-3. Dashboard → Plugin: deve comparire **JellyClip** come *Active*.
-4. Ricarica la pagina del browser. Dalla 1.3 lo script ha il numero di versione nell'indirizzo, quindi dopo gli aggiornamenti futuri non serve più svuotare la cache.
+3. Dashboard → Plugin: deve comparire **JellyClip** come *Active*. Ricarica la pagina del browser.
+
+</details>
 
 Nessun file della web UI viene modificato: il plugin aggiunge lo script a `index.html` mentre viene servito.
 
@@ -115,7 +129,7 @@ Il risultato è in `Jellyfin.Plugin.JellyClip/bin/publish`.
 ## Pubblicare una nuova versione
 
 1. Aggiorna il numero di versione in `Jellyfin.Plugin.JellyClip.csproj` e in `meta.json` (insieme a `changelog`).
-2. Crea e invia un tag con lo stesso numero, per esempio `v1.4.0.0`: GitHub Actions compila il plugin e pubblica lo zip nelle Releases.
+2. Crea e invia un tag con lo stesso numero, per esempio `v1.4.0.0`: GitHub Actions compila il plugin e pubblica nelle Releases lo zip e il catalogo aggiornato (`manifest.json`). I server Jellyfin che usano l'archivio trovano da soli la nuova versione.
 
 ## Realizzato con Claude
 

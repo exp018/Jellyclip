@@ -42,12 +42,28 @@ It is worth adding the page to your phone's home screen. The position is estimat
 
 In phone browsers that support file sharing (such as Chrome and Safari), **Share** opens the share menu with the file already attached (WhatsApp, Telegram and so on). The file is prepared first: if the button changes to **Tap to share**, tap it again. Where the button does not appear, download the clip instead.
 
-## Installation (Docker server)
+## Installation
+
+1. In Jellyfin, open **Dashboard → Plugins → Manage Repositories** and add a repository named `JellyClip` with this address:
+
+   ```
+   https://github.com/exp018/Jellyclip/releases/latest/download/manifest.json
+   ```
+2. Back in **Plugins**, choose **Available**, open **JellyClip** and install it.
+3. Restart Jellyfin, then reload the page in your browser.
+
+Jellyfin installs new versions by itself with its scheduled plugin update task; restart the server to start using them.
+
+**Already installed by hand?** Delete the old `JellyClip_<version>` folder from the plugins folder, then install from the repository.
+
+<details>
+<summary>Manual installation</summary>
 
 1. Download `JellyClip_<version>.zip` from the **Releases** page and extract its files (`Jellyfin.Plugin.JellyClip.dll`, `meta.json`, `jellyclip.png`) into a folder named `JellyClip_<version>` inside the plugins folder. This is usually `/config/plugins/`, or `/config/data/plugins/` on some setups (the path is shown in the Jellyfin log at startup). Delete the previous version's folder first.
 2. Restart Jellyfin (from the Dashboard, or with `docker restart <container>`).
-3. In Dashboard → Plugins, **JellyClip** should be listed as *Active*.
-4. Reload the page in your browser.
+3. In Dashboard → Plugins, **JellyClip** should be listed as *Active*. Reload the page in your browser.
+
+</details>
 
 No web client files are modified: the plugin adds its script to `index.html` as it is served.
 
@@ -122,7 +138,7 @@ The result is in `Jellyfin.Plugin.JellyClip/bin/publish`.
 ## Publishing a new version
 
 1. Update the version number in `Jellyfin.Plugin.JellyClip.csproj` and `meta.json` (along with `changelog`).
-2. Create and push a tag with the same number, for example `v1.4.0.0`: GitHub Actions builds the plugin and publishes the zip under Releases.
+2. Create and push a tag with the same number, for example `v1.4.0.0`: GitHub Actions builds the plugin and publishes the zip and the updated catalog (`manifest.json`) under Releases. Jellyfin servers that use the repository then find the new version by themselves.
 
 ## Made with Claude
 

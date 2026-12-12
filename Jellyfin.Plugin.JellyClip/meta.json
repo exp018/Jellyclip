@@ -6,11 +6,11 @@
   "imagePath": "jellyclip.png",
   "name": "JellyClip",
   "overview": "Temporary clips from the player",
-  "owner": "local",
+  "owner": "exp018",
   "targetAbi": "12.4.0.0",
   "timestamp": "2026-12-12T00:00:00.0000000Z",
   "version": "1.4.0.0",
   "status": "Active",
-  "autoUpdate": false,
+  "autoUpdate": true,
   "assemblies": [ "Jellyfin.Plugin.JellyClip.dll" ]
 }
