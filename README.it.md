@@ -4,15 +4,44 @@
 
 # JellyClip – clip temporanee dal player di Jellyfin
 
-Plugin per Jellyfin **12.4.x**. Mentre guardi un film o un episodio nel client web, nella barra del player ci sono tre pulsanti:
+Plugin per Jellyfin **12.4.x** che crea clip di ciò che stai guardando, mentre lo guardi.
+
+Il plugin usa la lingua impostata in Jellyfin: **italiano, inglese, spagnolo, francese, tedesco o portoghese**. Per le altre lingue usa l'inglese.
+
+## Installazione
+
+1. In Jellyfin apri **Dashboard → Plugin → Gestisci Archivi** e aggiungi un archivio chiamato `JellyClip` con questo indirizzo:
+
+   ```
+   https://github.com/exp018/Jellyclip/releases/latest/download/manifest.json
+   ```
+2. Torna in **Plugin**, scegli **Disponibile**, apri **JellyClip** e installalo.
+3. Riavvia Jellyfin, poi ricarica la pagina del browser.
+
+Jellyfin installa da solo le nuove versioni con la sua attività pianificata di aggiornamento dei plugin; riavvia il server per iniziare a usarle.
+
+**L'avevi già installato a mano?** Elimina la vecchia cartella `JellyClip_<versione>` dalla cartella dei plugin, poi installalo dall'archivio.
+
+<details>
+<summary>Installazione manuale</summary>
+
+1. Scarica `JellyClip_<versione>.zip` dalla pagina **Releases** ed estrai i file (`Jellyfin.Plugin.JellyClip.dll`, `meta.json`, `jellyclip.png`) in una cartella `JellyClip_<versione>` dentro la cartella dei plugin: di solito `/config/plugins/`, in alcune installazioni `/config/data/plugins/` (il percorso compare nel log di Jellyfin all'avvio). Elimina prima la cartella della versione precedente.
+2. Riavvia Jellyfin (Dashboard → Riavvia, oppure `docker restart <container>`).
+3. Dashboard → Plugin: deve comparire **JellyClip** come *Active*. Ricarica la pagina del browser.
+
+</details>
+
+Nessun file della web UI viene modificato: il plugin aggiunge lo script a `index.html` mentre viene servito.
+
+## Come funziona
+
+Mentre guardi un film o un episodio nel client web, nella barra del player ci sono tre pulsanti:
 
 - **✂ Registra** (o tasto **C**): premi per iniziare, compare il badge **● REC 0:00**; premi di nuovo (o clicca il badge) per fermare.
 - **⟲ 30 Salva gli ultimi secondi**: crea una clip con quello che hai appena visto, senza aver premuto REC prima. La durata (10–120 s) si sceglie nel pannello **Le mie clip**.
 - **Le mie clip**: elenco delle clip con miniatura, **Scarica**, **Condividi** (sul telefono) ed **Elimina**.
 
 Il file scaricato è tuo, senza scadenza. La copia sul server viene eliminata **10 minuti** dopo la creazione.
-
-Il plugin usa la lingua impostata in Jellyfin: **italiano, inglese, spagnolo, francese, tedesco o portoghese**. Per le altre lingue usa l'inglese.
 
 ## Ritocco prima della creazione
 
@@ -39,31 +68,6 @@ Conviene aggiungere la pagina alla schermata Home del telefono. La posizione vie
 ## Condivisione
 
 Sui browser del telefono che supportano la condivisione di file (per esempio Chrome e Safari) il pulsante **Condividi** apre il menu di condivisione con il file già allegato (WhatsApp, Telegram...). La prima volta il file viene preparato: se il browser lo chiede, tocca di nuovo **Tocca per condividere**. Sui computer e nell'app Jellyfin il pulsante non compare: usa **Scarica**.
-
-## Installazione
-
-1. In Jellyfin apri **Dashboard → Plugin → Gestisci Archivi** e aggiungi un archivio chiamato `JellyClip` con questo indirizzo:
-
-   ```
-   https://github.com/exp018/Jellyclip/releases/latest/download/manifest.json
-   ```
-2. Torna in **Plugin**, scegli **Disponibile**, apri **JellyClip** e installalo.
-3. Riavvia Jellyfin, poi ricarica la pagina del browser.
-
-Jellyfin installa da solo le nuove versioni con la sua attività pianificata di aggiornamento dei plugin; riavvia il server per iniziare a usarle.
-
-**L'avevi già installato a mano?** Elimina la vecchia cartella `JellyClip_<versione>` dalla cartella dei plugin, poi installalo dall'archivio.
-
-<details>
-<summary>Installazione manuale</summary>
-
-1. Scarica `JellyClip_<versione>.zip` dalla pagina **Releases** ed estrai i file (`Jellyfin.Plugin.JellyClip.dll`, `meta.json`, `jellyclip.png`) in una cartella `JellyClip_<versione>` dentro la cartella dei plugin: di solito `/config/plugins/`, in alcune installazioni `/config/data/plugins/` (il percorso compare nel log di Jellyfin all'avvio). Elimina prima la cartella della versione precedente.
-2. Riavvia Jellyfin (Dashboard → Riavvia, oppure `docker restart <container>`).
-3. Dashboard → Plugin: deve comparire **JellyClip** come *Active*. Ricarica la pagina del browser.
-
-</details>
-
-Nessun file della web UI viene modificato: il plugin aggiunge lo script a `index.html` mentre viene servito.
 
 ## Impostazioni (Dashboard → Plugin → JellyClip)
 
