@@ -26,7 +26,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public override Guid Id => Guid.Parse("68d6abfa-11eb-4f9f-b204-6889bc708eab");
 
-    public override string Description => "Crea clip al volo del contenuto che stai guardando. Le clip restano sul server per un tempo limitato.";
+    public override string Description => "Create clips of what you are watching, as you watch it. Clips stay on the server for a limited time.";
 
     public IEnumerable<PluginPageInfo> GetPages()
     {

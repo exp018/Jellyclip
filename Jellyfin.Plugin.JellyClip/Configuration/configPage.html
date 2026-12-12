@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <title>JellyClip</title>
@@ -12,34 +12,35 @@
                     <div class="sectionTitleContainer flex align-items-center">
                         <h2 class="sectionTitle">JellyClip</h2>
                     </div>
-                    <p>Premi il pulsante ✂ nel player (o il tasto <b>C</b>) per iniziare a registrare una clip e premilo di nuovo per fermare la registrazione; poi scarica la clip. Le clip vengono eliminate automaticamente dopo il tempo indicato.</p>
+                    <p data-jc-i18n="cfg.intro">Press the ✂ button in the player (or the C key) to start recording a clip, and press it again to stop; then download the clip. Clips are deleted automatically after the time set below.</p>
+                    <p class="fieldDescription" data-jc-i18n="cfg.language">The plugin follows the language chosen in each user's Jellyfin display settings.</p>
 
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="RetentionMinutes">Durata conservazione clip (minuti)</label>
+                        <label class="inputLabel inputLabelUnfocused" for="RetentionMinutes" data-jc-i18n="cfg.retention">Keep clips for (minutes)</label>
                         <input id="RetentionMinutes" name="RetentionMinutes" type="number" is="emby-input" min="1" />
                     </div>
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="MaxClipSeconds">Durata massima registrazione (secondi)</label>
+                        <label class="inputLabel inputLabelUnfocused" for="MaxClipSeconds" data-jc-i18n="cfg.maxClip">Maximum recording length (seconds)</label>
                         <input id="MaxClipSeconds" name="MaxClipSeconds" type="number" is="emby-input" min="1" />
                     </div>
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="MaxClipsPerUser">Clip attive massime per utente</label>
+                        <label class="inputLabel inputLabelUnfocused" for="MaxClipsPerUser" data-jc-i18n="cfg.maxPerUser">Maximum active clips per user</label>
                         <input id="MaxClipsPerUser" name="MaxClipsPerUser" type="number" is="emby-input" min="1" />
                     </div>
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="MaxConcurrentEncodes">Codifiche contemporanee massime</label>
+                        <label class="inputLabel inputLabelUnfocused" for="MaxConcurrentEncodes" data-jc-i18n="cfg.maxEncodes">Maximum simultaneous encodes</label>
                         <input id="MaxConcurrentEncodes" name="MaxConcurrentEncodes" type="number" is="emby-input" min="1" />
                     </div>
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="MaxHeight">Altezza massima video (0 = originale)</label>
+                        <label class="inputLabel inputLabelUnfocused" for="MaxHeight" data-jc-i18n="cfg.maxHeight">Maximum video height (0 = original)</label>
                         <input id="MaxHeight" name="MaxHeight" type="number" is="emby-input" min="0" />
                     </div>
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="Crf">Qualità CRF (18 = alta, 28 = bassa; vale anche per l'hardware)</label>
+                        <label class="inputLabel inputLabelUnfocused" for="Crf" data-jc-i18n="cfg.crf">CRF quality (18 = high, 28 = low; also used for hardware encoding)</label>
                         <input id="Crf" name="Crf" type="number" is="emby-input" min="0" max="51" />
                     </div>
                     <div class="selectContainer">
-                        <label class="selectLabel" for="Preset">Preset x264</label>
+                        <label class="selectLabel" for="Preset" data-jc-i18n="cfg.preset">x264 preset</label>
                         <select is="emby-select" id="Preset" name="Preset" class="emby-select-withcolor emby-select">
                             <option value="ultrafast">ultrafast</option>
                             <option value="superfast">superfast</option>
@@ -52,53 +53,53 @@
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="UseHardwareEncoding" name="UseHardwareEncoding" type="checkbox" is="emby-checkbox" />
-                            <span>Usa l'accelerazione hardware di Jellyfin</span>
+                            <span data-jc-i18n="cfg.hw">Use Jellyfin's hardware acceleration</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">Usa il codificatore scelto in Dashboard → Riproduzione → Transcodifica (Intel QSV, VA-API, NVENC...). Se non funziona, la clip viene creata comunque con x264.</div>
+                        <div class="fieldDescription checkboxFieldDescription" data-jc-i18n="cfg.hwDesc">Uses the encoder chosen in Jellyfin's transcoding settings (Intel QSV, VA-API, NVENC...). If it does not work, the clip is created with x264 instead.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="TonemapHdr" name="TonemapHdr" type="checkbox" is="emby-checkbox" />
-                            <span>Converti HDR in SDR</span>
+                            <span data-jc-i18n="cfg.tonemap">Convert HDR to SDR</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">Evita i colori sbiaditi delle clip tratte da contenuti HDR (la codifica è un po' più lenta).</div>
+                        <div class="fieldDescription checkboxFieldDescription" data-jc-i18n="cfg.tonemapDesc">Avoids washed-out colours in clips taken from HDR content (encoding is a little slower).</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="AllowSubtitleBurnIn" name="AllowSubtitleBurnIn" type="checkbox" is="emby-checkbox" />
-                            <span>Permetti i sottotitoli impressi</span>
+                            <span data-jc-i18n="cfg.subs">Allow burned-in subtitles</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">Gli utenti possono imprimere nel video la traccia di sottotitoli attiva.</div>
+                        <div class="fieldDescription checkboxFieldDescription" data-jc-i18n="cfg.subsDesc">Users can burn a subtitle track into the video.</div>
                     </div>
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="GifMaxSeconds">Durata massima GIF (secondi)</label>
+                        <label class="inputLabel inputLabelUnfocused" for="GifMaxSeconds" data-jc-i18n="cfg.gifMax">Maximum GIF length (seconds)</label>
                         <input id="GifMaxSeconds" name="GifMaxSeconds" type="number" is="emby-input" min="1" />
                     </div>
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="GifWidth">Larghezza GIF (pixel)</label>
+                        <label class="inputLabel inputLabelUnfocused" for="GifWidth" data-jc-i18n="cfg.gifWidth">GIF width (pixels)</label>
                         <input id="GifWidth" name="GifWidth" type="number" is="emby-input" min="120" max="1920" />
                     </div>
                     <div class="inputContainer">
-                        <label class="inputLabel inputLabelUnfocused" for="GifFps">Fotogrammi al secondo GIF</label>
+                        <label class="inputLabel inputLabelUnfocused" for="GifFps" data-jc-i18n="cfg.gifFps">GIF frames per second</label>
                         <input id="GifFps" name="GifFps" type="number" is="emby-input" min="1" max="30" />
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="StreamCopy" name="StreamCopy" type="checkbox" is="emby-checkbox" />
-                            <span>Copia stream senza ricodificare</span>
+                            <span data-jc-i18n="cfg.copy">Copy streams without re-encoding</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">Molto più veloce, ma il taglio parte dal keyframe più vicino e i file HEVC/MKV potrebbero non essere riproducibili nel browser.</div>
+                        <div class="fieldDescription checkboxFieldDescription" data-jc-i18n="cfg.copyDesc">Much faster, but the cut starts at the nearest keyframe and HEVC/MKV files may not play in the browser.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="InjectClientScript" name="InjectClientScript" type="checkbox" is="emby-checkbox" />
-                            <span>Aggiungi automaticamente il pulsante al client web</span>
+                            <span data-jc-i18n="cfg.inject">Add the button to the web client automatically</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">Ricarica la pagina del browser dopo averlo modificato.</div>
+                        <div class="fieldDescription checkboxFieldDescription" data-jc-i18n="cfg.injectDesc">Reload the browser page after changing this.</div>
                     </div>
                     <div>
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
-                            <span>Salva</span>
+                            <span data-jc-i18n="cfg.save">Save</span>
                         </button>
                     </div>
                 </form>
@@ -111,7 +112,18 @@
                 boolFields: ['StreamCopy', 'InjectClientScript', 'UseHardwareEncoding', 'TonemapHdr', 'AllowSubtitleBurnIn']
             };
 
+            // Same language as Jellyfin. The texts are already loaded unless the player script is turned off.
+            JellyClipConfig.translate = function () {
+                var page = document.querySelector('#JellyClipConfigPage');
+                if (window.JellyClipI18n) { window.JellyClipI18n.apply(page); return; }
+                var script = document.createElement('script');
+                script.src = ApiClient.getUrl('JellyClip/I18nScript');
+                script.onload = function () { window.JellyClipI18n.apply(page); };
+                document.head.appendChild(script);
+            };
+
             document.querySelector('#JellyClipConfigPage').addEventListener('pageshow', function () {
+                JellyClipConfig.translate();
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(JellyClipConfig.pluginUniqueId).then(function (config) {
                     JellyClipConfig.numberFields.forEach(function (f) { document.querySelector('#' + f).value = config[f]; });

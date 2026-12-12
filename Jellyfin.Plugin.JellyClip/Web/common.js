@@ -3,6 +3,9 @@
     'use strict';
     if (window.JellyClipCommon) return;
 
+    var I18N = window.JellyClipI18n;
+    var tr = I18N.t;
+
     var PREFS_KEY = 'jellyclip_prefs';
     var DEFAULT_PREFS = { format: 'mp4', sizeMb: 8, burnSubs: true, skipEditor: false, lastSeconds: 30 };
 
@@ -75,11 +78,11 @@
     function formatOptions(settings) {
         var gifMax = (settings && settings.GifMaxSeconds) || 20;
         return [
-            { v: 'mp4', label: 'Video MP4 (qualità piena)' },
-            { v: 'small:8', label: 'Video ≤ 8 MB (Discord)' },
-            { v: 'small:16', label: 'Video ≤ 16 MB (WhatsApp)' },
-            { v: 'small:25', label: 'Video ≤ 25 MB' },
-            { v: 'gif', label: 'GIF animata (max ' + gifMax + ' s, senza audio)' }
+            { v: 'mp4', label: tr('fmt.mp4') },
+            { v: 'small:8', label: tr('fmt.small', 8) + ' (Discord)' },
+            { v: 'small:16', label: tr('fmt.small', 16) + ' (WhatsApp)' },
+            { v: 'small:25', label: tr('fmt.small', 25) },
+            { v: 'gif', label: tr('fmt.gif', gifMax) }
         ];
     }
 
@@ -95,9 +98,9 @@
         var out = [];
         if (c.Format === 'gif') out.push('GIF');
         else if (c.Format === 'small') out.push('≤ ' + c.TargetSizeMb + ' MB');
-        if (c.SubtitlesBurned) out.push('sottotitoli' + (c.SubtitleLabel ? ': ' + c.SubtitleLabel : ''));
+        if (c.SubtitlesBurned) out.push(tr('clip.subtitles') + (c.SubtitleLabel ? ': ' + c.SubtitleLabel : ''));
         if (c.Tonemapped) out.push('HDR → SDR');
-        if (c.Encoder && c.Format !== 'gif') out.push(c.Encoder);
+        if (c.Encoder && c.Format !== 'gif') out.push(c.Encoder.replace('fallback', tr('enc.fallback')).replace(/^copy$/, tr('enc.copy')));
         return out.length ? '<div class="jcx-chips">' + out.map(function (t) { return '<span class="jcx-chip">' + esc(t) + '</span>'; }).join('') + '</div>' : '';
     }
 
@@ -129,7 +132,7 @@
         return client.json('POST', 'JellyClip/Clips', buildRequest(draft, { start: start, end: end, format: format, sizeMb: p.sizeMb, subtitle: sub }))
             .catch(function (err) {
                 // Sottotitoli non utilizzabili: riprova senza, invece di perdere la clip.
-                if (sub != null && /sottotitol/i.test(err.message)) {
+                if (sub != null && /^err\.subtitles/.test(err.code || '')) {
                     return client.json('POST', 'JellyClip/Clips', buildRequest(draft, { start: start, end: end, format: format, sizeMb: p.sizeMb, subtitle: null }));
                 }
                 throw err;
@@ -155,20 +158,21 @@
 
             var ov = document.createElement('div');
             ov.className = 'jcx-overlay';
+            ov.dir = I18N.dir();
             ov.innerHTML =
                 '<div class="jcx-dialog" role="dialog" aria-modal="true">' +
-                '<h3>Ritocca la clip</h3><div class="jcx-sub">' + esc(draft.ItemName || '') + '</div>' +
+                '<h3>' + tr('trim.title') + '</h3><div class="jcx-sub">' + esc(draft.ItemName || '') + '</div>' +
                 '<div class="jcx-ends">' +
-                endHtml('start', 'Inizio') + endHtml('end', 'Fine') +
+                endHtml('start', tr('trim.start')) + endHtml('end', tr('trim.end')) +
                 '</div>' +
                 '<div class="jcx-dur"></div><div class="jcx-warn" hidden></div>' +
-                '<div class="jcx-field"><label>Formato</label><select class="jcx-format">' +
+                '<div class="jcx-field"><label>' + tr('trim.format') + '</label><select class="jcx-format">' +
                 formatOptions(settings).map(function (o) { return '<option value="' + o.v + '">' + esc(o.label) + '</option>'; }).join('') +
                 '</select></div>' +
-                '<div class="jcx-field jcx-subs" hidden><label>Sottotitoli impressi nel video</label><select class="jcx-sub-sel"></select></div>' +
-                '<div class="jcx-note jcx-hdr" hidden>Contenuto HDR: i colori verranno convertiti in SDR.</div>' +
-                '<label class="jcx-check"><input type="checkbox" class="jcx-skip"> Non chiedere più: crea subito con queste opzioni</label>' +
-                '<div class="jcx-actions"><button class="jcx-btn jcx-cancel">Annulla</button><button class="jcx-btn primary jcx-ok">Crea clip</button></div>' +
+                '<div class="jcx-field jcx-subs" hidden><label>' + tr('trim.subs') + '</label><select class="jcx-sub-sel"></select></div>' +
+                '<div class="jcx-note jcx-hdr" hidden>' + tr('trim.hdr') + '</div>' +
+                '<label class="jcx-check"><input type="checkbox" class="jcx-skip"> ' + tr('trim.skip') + '</label>' +
+                '<div class="jcx-actions"><button class="jcx-btn jcx-cancel">' + tr('ui.cancel') + '</button><button class="jcx-btn primary jcx-ok">' + tr('trim.create') + '</button></div>' +
                 '</div>';
 
             function endHtml(which, label) {
@@ -221,13 +225,13 @@
                 ov.querySelector('[data-end="start"] .tm').textContent = fmtPrecise(st.start);
                 ov.querySelector('[data-end="end"] .tm').textContent = fmtPrecise(st.end);
                 var dur = st.end - st.start;
-                ov.querySelector('.jcx-dur').textContent = 'Durata: ' + fmtPrecise(dur) + ' (' + dur.toFixed(1) + ' s)';
+                ov.querySelector('.jcx-dur').textContent = tr('trim.duration', fmtPrecise(dur), I18N.num(dur, 1));
                 var warn = ov.querySelector('.jcx-warn');
                 var ok = ov.querySelector('.jcx-ok');
                 var lim = limits();
                 var msg = '';
-                if (dur < 1) msg = 'La clip deve durare almeno 1 secondo.';
-                else if (dur > lim + 0.05) msg = 'Troppo lunga: il massimo per questo formato è ' + lim + ' s.';
+                if (dur < 1) msg = tr('trim.tooShort');
+                else if (dur > lim + 0.05) msg = tr('trim.tooLong', lim);
                 warn.hidden = !msg;
                 warn.textContent = msg;
                 ok.disabled = !!msg;
@@ -265,7 +269,7 @@
             ov.querySelector('.jcx-cancel').addEventListener('click', function () { close(null); });
             ov.querySelector('.jcx-ok').addEventListener('click', function () {
                 var okBtn = ov.querySelector('.jcx-ok');
-                okBtn.disabled = true; okBtn.textContent = 'Creo...';
+                okBtn.disabled = true; okBtn.textContent = tr('trim.creating');
                 var f = parseFormatKey(st.key);
                 var subSel = ov.querySelector('.jcx-sub-sel');
                 var sub = (!ov.querySelector('.jcx-subs').hidden && subSel.value !== '') ? parseInt(subSel.value, 10) : null;
@@ -278,7 +282,7 @@
                 client.json('POST', 'JellyClip/Clips', buildRequest(draft, { start: st.start, end: st.end, format: f.format, sizeMb: f.sizeMb, subtitle: sub }))
                     .then(function (clip) { close(clip); })
                     .catch(function (err) {
-                        okBtn.disabled = false; okBtn.textContent = 'Crea clip';
+                        okBtn.disabled = false; okBtn.textContent = tr('trim.create');
                         var warn = ov.querySelector('.jcx-warn');
                         warn.hidden = false; warn.textContent = err.message;
                     });
@@ -300,8 +304,8 @@
                 var subs = (info.Subtitles || []).filter(function (s) { return s.Supported; });
                 if (!subs.length) return;
                 var sel = ov.querySelector('.jcx-sub-sel');
-                sel.innerHTML = '<option value="">Nessuno</option>' + subs.map(function (s) {
-                    return '<option value="' + s.Index + '">' + esc(s.Label) + '</option>';
+                sel.innerHTML = '<option value="">' + tr('ui.none') + '</option>' + subs.map(function (s) {
+                    return '<option value="' + s.Index + '">' + esc(s.Label || tr('clip.track', s.Index)) + '</option>';
                 }).join('');
                 var active = draft.SubtitleStreamIndex;
                 var hasActive = subs.some(function (s) { return s.Index === active; });
@@ -326,16 +330,16 @@
     function shareClip(client, clip, btn, onError) {
         function doShare(file) {
             return navigator.share({ files: [file], title: clip.ItemName }).then(function () {
-                btn.textContent = 'Condividi';
+                btn.textContent = tr('ui.share');
             }).catch(function (err) {
-                if (err && err.name === 'NotAllowedError') { btn.textContent = 'Tocca per condividere'; return; }
-                if (err && err.name === 'AbortError') { btn.textContent = 'Condividi'; return; }
+                if (err && err.name === 'NotAllowedError') { btn.textContent = tr('ui.tapToShare'); return; }
+                if (err && err.name === 'AbortError') { btn.textContent = tr('ui.share'); return; }
                 throw err;
             });
         }
         if (btn._jcFile) { doShare(btn._jcFile).catch(onError); return; }
         if (btn.disabled) return;
-        btn.disabled = true; btn.textContent = 'Preparo...';
+        btn.disabled = true; btn.textContent = tr('ui.preparing');
         client.json('POST', 'JellyClip/Clips/' + clip.Id + '/DownloadTicket').then(function (res) {
             return fetch(client.url(res.Url));
         }).then(function (r) {
@@ -347,7 +351,7 @@
             btn.disabled = false;
             return doShare(file);
         }).catch(function (err) {
-            btn.disabled = false; btn.textContent = 'Condividi';
+            btn.disabled = false; btn.textContent = tr('ui.share');
             if (onError) onError(err);
         });
     }
@@ -366,17 +370,17 @@
 
     /* ---------- preferenze rapide ---------- */
 
-    /** Controlli "Ultimi N s" e "Ritocca prima di creare" da mettere sopra l'elenco clip. */
+    /** Controlli "Ultimi N s" e "ritocca prima di creare" da mettere sopra l'elenco clip. */
     function prefsControls(onChange) {
         injectCss();
         var p = prefs();
         var box = document.createElement('div');
         box.className = 'jcx-prefs';
         box.innerHTML =
-            '<label>Salva ultimi <select class="jcx-last">' + [10, 15, 30, 45, 60, 90, 120].map(function (n) {
+            '<label>' + tr('prefs.saveLast') + ' <select class="jcx-last">' + [10, 15, 30, 45, 60, 90, 120].map(function (n) {
                 return '<option value="' + n + '"' + (n === p.lastSeconds ? ' selected' : '') + '>' + n + ' s</option>';
             }).join('') + '</select></label>' +
-            '<label><input type="checkbox" class="jcx-edit"' + (p.skipEditor ? '' : ' checked') + '> Ritocca prima di creare</label>';
+            '<label><input type="checkbox" class="jcx-edit"' + (p.skipEditor ? '' : ' checked') + '> ' + tr('prefs.trimFirst') + '</label>';
         box.querySelector('.jcx-last').addEventListener('change', function (e) { savePrefs({ lastSeconds: parseInt(e.target.value, 10) || 30 }); if (onChange) onChange(); });
         box.querySelector('.jcx-edit').addEventListener('change', function (e) { savePrefs({ skipEditor: !e.target.checked }); if (onChange) onChange(); });
         return box;

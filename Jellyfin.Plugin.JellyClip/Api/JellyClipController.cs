@@ -145,25 +145,25 @@ public sealed class JellyClipController : ControllerBase
         var item = _libraryManager.GetItemById(request.ItemId);
         if (item is null || !item.IsVisible(user, false))
         {
-            return NotFound(new { Error = "Contenuto non trovato." });
+            return NotFound(ApiError(new ClipException("err.notFound")));
         }
 
         var start = Math.Max(0, request.StartSeconds);
         var duration = request.EndSeconds - start;
         if (duration < 1)
         {
-            return BadRequest(new { Error = "La registrazione deve durare almeno 1 secondo (hai riavvolto durante la registrazione?)." });
+            return BadRequest(ApiError(new ClipException("err.tooShort")));
         }
 
         if (duration > ClipManager.Config.MaxClipSeconds + 1)
         {
-            return BadRequest(new { Error = $"La clip supera la durata massima di {ClipManager.Config.MaxClipSeconds} secondi." });
+            return BadRequest(ApiError(new ClipException("err.tooLong", ClipManager.Config.MaxClipSeconds)));
         }
 
         var format = ClipFormats.Normalize(request.Format);
         if (format == ClipFormats.Gif && duration > ClipManager.Config.GifMaxSeconds + 1)
         {
-            return BadRequest(new { Error = $"Una GIF può durare al massimo {ClipManager.Config.GifMaxSeconds} secondi: accorciala o scegli un video." });
+            return BadRequest(ApiError(new ClipException("err.gifTooLong", ClipManager.Config.GifMaxSeconds)));
         }
 
         try
@@ -182,7 +182,7 @@ public sealed class JellyClipController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(new { Error = ex.Message });
+            return BadRequest(ApiError(ex));
         }
     }
 
@@ -215,13 +215,13 @@ public sealed class JellyClipController : ControllerBase
         var isAdmin = auth.User.Permissions.Any(p => p.Kind == PermissionKind.IsAdministrator && p.Value);
         if ((clip is null && !isAdmin) || (clip is not null && clip.UserId != auth.User.Id && !isAdmin))
         {
-            return NotFound("Clip scaduta o inesistente.");
+            return NotFoundPage("err.clipGone");
         }
 
         var path = _clipManager.GetClipPath(id);
         if (path is null)
         {
-            return NotFound("Clip scaduta o inesistente.");
+            return NotFoundPage("err.clipGone");
         }
 
         Response.Headers.CacheControl = "no-store";
@@ -265,7 +265,7 @@ public sealed class JellyClipController : ControllerBase
         var item = _libraryManager.GetItemById(itemId);
         if (item is null || !item.IsVisible(user, false))
         {
-            return NotFound(new { Error = "Contenuto non trovato." });
+            return NotFound(ApiError(new ClipException("err.notFound")));
         }
 
         try
@@ -282,7 +282,7 @@ public sealed class JellyClipController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(new { Error = ex.Message });
+            return BadRequest(ApiError(ex));
         }
     }
 
@@ -316,7 +316,7 @@ public sealed class JellyClipController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(new { Error = ex.Message });
+            return BadRequest(ApiError(ex));
         }
     }
 
@@ -335,7 +335,7 @@ public sealed class JellyClipController : ControllerBase
         var isAdmin = auth.User.Permissions.Any(p => p.Kind == PermissionKind.IsAdministrator && p.Value);
         if (clip is null || (clip.UserId != auth.User.Id && !isAdmin) || _clipManager.GetClipPath(id) is null)
         {
-            return NotFound(new { Error = "Clip scaduta o inesistente." });
+            return NotFound(ApiError(new ClipException("err.clipGone")));
         }
 
         var ticket = _clipManager.CreateDownloadTicket(id);
@@ -354,7 +354,7 @@ public sealed class JellyClipController : ControllerBase
         var path = clipId is null ? null : _clipManager.GetClipPath(clipId);
         if (clipId is null || path is null)
         {
-            return NotFound("Link di download scaduto: premi di nuovo Scarica.");
+            return NotFoundPage("err.linkExpired");
         }
 
         var clip = _clipManager.GetClip(clipId);
@@ -389,12 +389,19 @@ public sealed class JellyClipController : ControllerBase
         }
 
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd().Replace("__JC_VERSION__", PluginVersion, StringComparison.Ordinal);
+        return reader.ReadToEnd()
+            .Replace("__JC_VERSION__", PluginVersion, StringComparison.Ordinal)
+            .Replace("/*__JC_LANGS__*/{}", Localization.Json, StringComparison.Ordinal);
     }
 
-    private ActionResult Script(string name, string? v)
+    private ActionResult Script(string name, string? v, bool withTexts = false)
     {
         var js = ReadWebResource(name);
+        if (js is not null && withTexts)
+        {
+            js = ReadWebResource("i18n.js") + "\n" + js;
+        }
+
         if (js is null)
         {
             return NotFound();
@@ -413,11 +420,17 @@ public sealed class JellyClipController : ControllerBase
     {
         if (AllowLog())
         {
-            _logger.LogInformation("JellyClip: script client richiesto ({Client})", ClientDescription());
+            _logger.LogInformation("JellyClip: client script requested ({Client})", ClientDescription());
         }
 
-        return Script("jellyclip.js", v);
+        return Script("jellyclip.js", v, withTexts: true);
     }
+
+    /// <summary>Translations only (for the remote and the settings page).</summary>
+    [HttpGet("I18nScript")]
+    [AllowAnonymous]
+    [Produces("application/javascript")]
+    public ActionResult I18nScript([FromQuery] string? v) => Script("i18n.js", v);
 
     /// <summary>Code shared by the player script and the remote page (trim editor, share, thumbnails).</summary>
     [HttpGet("CommonScript")]
@@ -440,6 +453,19 @@ public sealed class JellyClipController : ControllerBase
         return File(stream, "image/png");
     }
 
+    /// <summary>Error for the client: English text plus the code it uses to show it in the user's language.</summary>
+    internal static object ApiError(InvalidOperationException ex) => ex is ClipException c
+        ? new { Error = c.Message, ErrorCode = c.Code, ErrorArgs = c.Args }
+        : new { Error = ex.Message };
+
+    /// <summary>Plain 404 text, in the browser's language, for links opened directly in the browser.</summary>
+    private ContentResult NotFoundPage(string key) => new()
+    {
+        StatusCode = StatusCodes.Status404NotFound,
+        ContentType = "text/plain; charset=utf-8",
+        Content = Localization.Text(Localization.FromAcceptLanguage(Request.Headers.AcceptLanguage.ToString()), key)
+    };
+
     private static object ToDto(ClipInfo c) => new
     {
         c.Id,
@@ -452,6 +478,8 @@ public sealed class JellyClipController : ControllerBase
         c.ExpiresAt,
         Status = c.Status.ToString(),
         Error = c.Status == ClipStatus.Failed ? c.Error : null,
+        ErrorCode = c.Status == ClipStatus.Failed ? c.ErrorCode : null,
+        ErrorArgs = c.Status == ClipStatus.Failed ? c.ErrorArgs : null,
         c.SizeBytes,
         c.FileName,
         c.Format,

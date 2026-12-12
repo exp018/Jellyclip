@@ -1,112 +1,133 @@
 <p align="center"><img src="docs/icon.png" alt="JellyClip" width="200"></p>
 
-# JellyClip – clip temporanee dal player di Jellyfin
+<p align="center"><b>English</b> · <a href="README.it.md">Italiano</a></p>
 
-Plugin per Jellyfin **12.4.x**. Mentre guardi un film o un episodio nel client web, nella barra del player ci sono tre pulsanti:
+# JellyClip – temporary clips from the Jellyfin player
 
-- **✂ Registra** (o tasto **C**): premi per iniziare, compare il badge **● REC 0:00**; premi di nuovo (o clicca il badge) per fermare.
-- **⟲ 30 Salva gli ultimi secondi**: crea una clip con quello che hai appena visto, senza aver premuto REC prima. La durata (10–120 s) si sceglie nel pannello **Le mie clip**.
-- **Le mie clip**: elenco delle clip con miniatura, **Scarica**, **Condividi** (sul telefono) ed **Elimina**.
+A plugin for Jellyfin **12.4.x** that lets you clip what you are watching, as you watch it.
 
-Il file scaricato è tuo, senza scadenza. La copia sul server viene eliminata **10 minuti** dopo la creazione.
+The plugin speaks the language you have set in Jellyfin: **English, Italian, Spanish, French, German or Portuguese**. Any other language falls back to English (see [Languages](#languages)).
 
-## Ritocco prima della creazione
+While a movie or episode is playing in the web client, the player bar shows three extra buttons:
 
-Dopo STOP o "ultimi secondi" si apre la finestra **Ritocca la clip**:
+- **✂ Record** (or the **C** key): press to start, and a **● REC 0:00** badge appears; press again (or click the badge) to stop.
+- **⟲ 30 Save the last seconds**: clips what you have just watched, without having pressed REC first. Choose the length (10–120 s) in the **My clips** panel.
+- **My clips**: your clips with thumbnails, and buttons to **Download**, **Share** (on phones) and **Delete**.
 
-- fotogramma di inizio e di fine, con i pulsanti **−5 −1 +1 +5** secondi;
-- **formato**: MP4 a qualità piena, video **≤ 8 MB** (Discord), **≤ 16 MB** (WhatsApp), **≤ 25 MB**, oppure **GIF animata** (max 20 s, senza audio);
-- **sottotitoli impressi**: viene proposta la traccia che stai usando nel player; puoi sceglierne un'altra o nessuna;
-- **Non chiedere più**: crea subito con le stesse opzioni. Il ritocco si riattiva con la casella "Ritocca prima di creare" nel pannello.
+The file you download is yours to keep. The copy on the server is deleted **10 minutes** after it is created.
 
-Le scelte (formato, sottotitoli, durata degli ultimi secondi) vengono ricordate dal browser e valgono anche per il telecomando.
+## Trimming before the clip is created
 
-## Telecomando: clip da TV e app native
+After you stop recording or save the last seconds, the **Trim the clip** window opens:
 
-Le app per TV (Android TV, Fire TV) e l'app Android usano un player nativo, dove i pulsanti non possono comparire. Per queste c'è la pagina **telecomando**:
+- the first and last frame, each with **−5 −1 +1 +5** second buttons;
+- **Format**: full-quality MP4, video **≤ 8 MB** (Discord), **≤ 16 MB** (WhatsApp), **≤ 25 MB**, or **animated GIF** (up to 20 s, no sound);
+- **Subtitles burned into the video**: the track you are using in the player is preselected; you can pick another one or none;
+- **Don't ask again**: creates clips straight away with the same options. To bring the window back, tick **Trim before creating** in the panel.
 
-- apri `https://<tuo-server>/JellyClip/Remote` dal browser del telefono (oppure tocca l'icona ✂ in alto nel client web, accanto alla ricerca);
-- la prima volta accedi a Jellyfin da quel browser: la pagina usa lo stesso login;
-- compaiono i dispositivi che stanno riproducendo qualcosa con il tuo account: **REC** / **STOP** oppure **⟲ ultimi 30 s**;
-- si apre lo stesso ritocco del player; poi **Scarica** o **Condividi** direttamente dal telefono.
+Your browser remembers the format, subtitle and length choices, and the remote page uses them too.
 
-Conviene aggiungere la pagina alla schermata Home del telefono. La posizione viene stimata dagli aggiornamenti inviati dall'app della TV, quindi inizio e fine possono essere spostati di uno o due secondi: il ritocco serve proprio a correggerli.
+## Remote page: clips from TVs and native apps
 
-## Condivisione
+TV apps (Android TV, Fire TV) and the Android app use a native player, where the buttons cannot appear. For those, use the **remote page**:
 
-Sul telefono (Chrome, Safari, Firefox per Android) il pulsante **Condividi** apre il menu di condivisione con il file già allegato (WhatsApp, Telegram...). La prima volta il file viene preparato: se il browser lo chiede, tocca di nuovo **Tocca per condividere**. Sui computer e nell'app Jellyfin il pulsante non compare: usa **Scarica**.
+- open `https://<your-server>/JellyClip/Remote` in your phone's browser (or tap the ✂ icon next to the search icon in the web client);
+- the first time, sign in to Jellyfin from that browser: the page uses the same login;
+- devices currently playing something with your account are listed: press **REC** / **STOP**, or **⟲ last 30 s**;
+- the same trim window opens, then you can download or share the clip from your phone.
 
-## Installazione (server Docker)
+It is worth adding the page to your phone's home screen. The position is estimated from the updates sent by the TV app, so the start and end can be off by a second or two. Use the trim window to correct them.
 
-1. Scarica `JellyClip_<versione>.zip` dalla pagina **Releases** ed estrai i file (`Jellyfin.Plugin.JellyClip.dll`, `meta.json`, `jellyclip.png`) in una cartella
-   `JellyClip_<versione>` dentro la cartella dei plugin: di solito `/config/plugins/`, in alcune installazioni `/config/data/plugins/`
-   (il percorso compare nel log di Jellyfin all'avvio). Elimina prima la cartella della versione precedente.
-2. Riavvia Jellyfin (Dashboard → Riavvia, oppure `docker restart <container>`).
-3. Dashboard → Plugin: deve comparire **JellyClip** come *Active*.
-4. Ricarica la pagina del browser. Dalla 1.3 lo script ha il numero di versione nell'indirizzo, quindi dopo gli aggiornamenti futuri non serve più svuotare la cache.
+## Sharing
 
-Nessun file della web UI viene modificato: il plugin aggiunge lo script a `index.html` mentre viene servito.
+In phone browsers that support file sharing (such as Chrome and Safari), **Share** opens the share menu with the file already attached (WhatsApp, Telegram and so on). The file is prepared first: if the button changes to **Tap to share**, tap it again. Where the button does not appear, download the clip instead.
 
-## Impostazioni (Dashboard → Plugin → JellyClip)
+## Installation (Docker server)
 
-| Opzione | Default |
+1. Download `JellyClip_<version>.zip` from the **Releases** page and extract its files (`Jellyfin.Plugin.JellyClip.dll`, `meta.json`, `jellyclip.png`) into a folder named `JellyClip_<version>` inside the plugins folder. This is usually `/config/plugins/`, or `/config/data/plugins/` on some setups (the path is shown in the Jellyfin log at startup). Delete the previous version's folder first.
+2. Restart Jellyfin (from the Dashboard, or with `docker restart <container>`).
+3. In Dashboard → Plugins, **JellyClip** should be listed as *Active*.
+4. Reload the page in your browser.
+
+No web client files are modified: the plugin adds its script to `index.html` as it is served.
+
+## Settings (Dashboard → Plugins → JellyClip)
+
+| Option | Default |
 |---|---|
-| Durata conservazione clip | 10 min |
-| Durata massima registrazione (si ferma da sola) | 300 s |
-| Clip attive massime per utente | 5 |
-| Codifiche contemporanee massime | 2 |
-| Altezza massima video | 1080 |
-| Qualità CRF / preset x264 | 23 / veryfast |
-| Usa l'accelerazione hardware di Jellyfin | sì |
-| Converti HDR in SDR | sì |
-| Permetti i sottotitoli impressi | sì |
-| GIF: durata massima / larghezza / fotogrammi al secondo | 20 s / 480 px / 12 |
-| Copia stream senza ricodificare | no |
-| Aggiungi automaticamente il pulsante al client web | sì |
+| How long clips are kept | 10 min |
+| Maximum recording length (stops by itself) | 300 s |
+| Maximum active clips per user | 5 |
+| Maximum simultaneous encodes | 2 |
+| Maximum video height (0 = original) | 1080 |
+| CRF quality | 23 |
+| x264 preset | veryfast |
+| Use Jellyfin's hardware acceleration | on |
+| Convert HDR to SDR | on |
+| Allow burned-in subtitles | on |
+| Maximum GIF length | 20 s |
+| GIF width | 480 px |
+| GIF frames per second | 12 |
+| Copy streams without re-encoding | off |
+| Add the button to the web client automatically | on |
 
-## Note
+## Languages
 
-- Le clip video sono MP4 H.264 + AAC stereo, riproducibili ovunque. Viene usata la traccia audio che stai ascoltando.
-- **Accelerazione hardware**: viene usato il codificatore impostato in Dashboard → Riproduzione → Transcodifica (Intel QSV, VA-API, NVENC, AMF, VideoToolbox). Se fallisce, la clip viene creata comunque con x264: nell'elenco compare "x264 (ripiego)" e il log di Jellyfin spiega il motivo. Le GIF usano sempre la CPU.
-- **HDR**: i contenuti HDR10/HLG vengono convertiti in SDR. I Dolby Vision senza strato HDR10 (profilo 5) possono avere colori non corretti.
-- **Sottotitoli**: si possono imprimere quelli testuali (SRT, ASS, interni o file esterni) e quelli a immagini interni (PGS, DVD). Non i sottotitoli a immagini in file esterni.
-- I formati "≤ N MB" mantengono la qualità normale e abbassano il bitrate solo quanto serve a restare sotto il limite.
-- Le clip sopravvivono al riavvio di Jellyfin; una clip in preparazione durante il riavvio viene segnata come interrotta.
-- Solo chi ha creato la clip (o un amministratore) può scaricarla: non esistono link pubblici.
-- Se durante la registrazione cambi contenuto o chiudi il player, la registrazione viene annullata.
-- Le clip sono salvate nella cartella cache di Jellyfin (`<cache>/jellyclip`).
-- **Diagnostica**: lo script scrive nel log di Jellyfin alcune righe "JellyClip client" a ogni avvio (al massimo 60 al minuto).
+The player buttons, trim window, remote page, settings page and error messages follow the display language each user picks in Jellyfin (user menu → Settings → Display). If it is set to Auto, the browser's language is used. The remote page uses the same setting; if it is opened in a browser where no language was chosen, it uses the language of the Jellyfin page it was opened from.
+
+Log messages are always in English.
+
+**Adding or improving a translation:** texts are in [`Jellyfin.Plugin.JellyClip/Web/lang`](Jellyfin.Plugin.JellyClip/Web/lang), one JSON file per language. Copy `en.json`, name it after the language code (for example `nl.json`), translate the values and build: no code changes are needed. Keep the `{0}` and `{1}` placeholders. Languages written right to left can add `"_dir": "rtl"`. The translations were written with AI and have not been checked by native speakers, so corrections are welcome.
+
+## Notes
+
+- Video clips are MP4 with H.264 video and stereo AAC audio, so they play almost anywhere. They use the audio track you are listening to.
+- **Hardware acceleration**: the plugin uses the encoder set in Jellyfin's transcoding settings (Intel QSV, VA-API, NVENC, AMF, VideoToolbox). If it fails, the clip is created with x264 instead: the list shows "x264 (fallback)" and the Jellyfin log gives the reason. GIFs always use the CPU.
+- **HDR**: HDR10 and HLG content is converted to SDR. Dolby Vision without an HDR10 layer (profile 5) may have wrong colours.
+- **Subtitles**: text subtitles (SRT, ASS, embedded or external) and embedded image subtitles (PGS, DVD) can be burned in. External image subtitles cannot. Image subtitles have not been tested with real files yet.
+- The "≤ N MB" formats keep normal quality and lower the bitrate only as much as needed to stay under the limit.
+- Clips survive a Jellyfin restart. A clip being created during the restart is marked as interrupted.
+- Only the person who created a clip (or an administrator) can download it. The download button creates a temporary link valid for 5 minutes, which works for anyone who has it during that time.
+- Recording is cancelled if you switch to something else or close the player.
+- Clips are stored in Jellyfin's cache folder (`<cache>/jellyclip`).
+- **Diagnostics**: the script writes a few "JellyClip client" lines to the Jellyfin log each time it starts (at most 60 per minute).
 
 ## API
 
-- `POST /JellyClip/Clips`, corpo `{ ItemId, MediaSourceId?, AudioStreamIndex?, SubtitleStreamIndex?, StartSeconds, EndSeconds, Format? (mp4|small|gif), TargetSizeMb? }`
-- `GET /JellyClip/Clips`: le clip dell'utente
-- `GET /JellyClip/Clips/{id}`: scarica il file della clip (solo il proprietario o un admin)
-- `GET /JellyClip/Clips/{id}/Thumbnail`: miniatura JPEG
-- `POST /JellyClip/Clips/{id}/DownloadTicket`: link di download temporaneo (5 minuti) → `{ Url }`
-- `GET /JellyClip/Download/{ticket}/{nomefile}`: scarica tramite il link temporaneo
+- `POST /JellyClip/Clips`, body `{ ItemId, MediaSourceId?, AudioStreamIndex?, SubtitleStreamIndex?, StartSeconds, EndSeconds, Format? (mp4|small|gif), TargetSizeMb? }`
+- `GET /JellyClip/Clips`: the user's clips
+- `GET /JellyClip/Clips/{id}`: downloads the clip file (owner or administrator only)
+- `GET /JellyClip/Clips/{id}/Thumbnail`: JPEG thumbnail
+- `POST /JellyClip/Clips/{id}/DownloadTicket`: temporary download link (5 minutes) → `{ Url }`
+- `GET /JellyClip/Download/{ticket}/{fileName}`: downloads through the temporary link
 - `DELETE /JellyClip/Clips/{id}`
-- `GET /JellyClip/Items/{itemId}/Info`: durata, HDR e tracce di sottotitoli utilizzabili
-- `GET /JellyClip/Items/{itemId}/Frame?t=secondi`: fotogramma JPEG (per il ritocco)
-- `GET /JellyClip/Remote`: pagina telecomando
-- `GET /JellyClip/Remote/Sessions`: dispositivi dell'utente in riproduzione, con posizione stimata e stato REC
-- `POST /JellyClip/Remote/Sessions/{sessionId}/Start` · `/Stop` · `/Cancel` · `/Last?seconds=30` (Stop e Last restituiscono la bozza da confermare con `POST /JellyClip/Clips`)
+- `GET /JellyClip/Items/{itemId}/Info`: runtime, HDR and available subtitle tracks
+- `GET /JellyClip/Items/{itemId}/Frame?t=seconds`: JPEG frame (for trimming)
+- `GET /JellyClip/Remote`: the remote page
+- `GET /JellyClip/Remote/Sessions`: the user's playing devices, with estimated position and REC state
+- `POST /JellyClip/Remote/Sessions/{sessionId}/Start` · `/Stop` · `/Cancel` · `/Last?seconds=30` (Stop and Last return a draft to confirm with `POST /JellyClip/Clips`)
 
-Tutte le chiamate richiedono l'autenticazione, tranne il download con ticket e gli script.
+All calls require authentication, except ticket downloads, the remote page, the icon, the scripts and diagnostics (`ClientLog`). Errors are returned as `{ Error, ErrorCode, ErrorArgs }`: `Error` is in English, and `ErrorCode` is the key of the translated text.
 
-## Compilazione
+## Building
+
+Only Docker is needed. From the repository folder, in PowerShell:
 
 ```powershell
 docker run --rm -v "${PWD}\Jellyfin.Plugin.JellyClip:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet publish -c Release -o /src/bin/publish
 ```
 
-Il risultato è in `Jellyfin.Plugin.JellyClip/bin/publish`.
+The result is in `Jellyfin.Plugin.JellyClip/bin/publish`.
 
-## Pubblicare una nuova versione
+## Publishing a new version
 
-1. Aggiorna il numero di versione in `Jellyfin.Plugin.JellyClip.csproj` e in `meta.json` (insieme a `changelog`).
-2. Crea e invia un tag con lo stesso numero, per esempio `v1.3.1.0`: GitHub Actions compila il plugin e pubblica lo zip nelle Releases.
+1. Update the version number in `Jellyfin.Plugin.JellyClip.csproj` and `meta.json` (along with `changelog`).
+2. Create and push a tag with the same number, for example `v1.4.0.0`: GitHub Actions builds the plugin and publishes the zip under Releases.
 
-## Licenza
+## Made with Claude
 
-JellyClip è distribuito con licenza [GNU GPL v3](LICENSE).
+JellyClip was developed with [Claude](https://claude.com/claude-code), Anthropic's AI assistant, which wrote most of the code, translations and documentation. Ideas, direction and testing on real devices are by the repository owner.
+
+## Licence
+
+JellyClip is released under the [GNU GPL v3](LICENSE).

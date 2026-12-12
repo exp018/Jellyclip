@@ -57,6 +57,11 @@ public sealed class ClipInfo
 
     public string? Error { get; set; }
 
+    /// <summary>Key of the translated error text (null for unexpected errors).</summary>
+    public string? ErrorCode { get; set; }
+
+    public string[]? ErrorArgs { get; set; }
+
     public long SizeBytes { get; set; }
 
     public string FileName { get; init; } = string.Empty;
@@ -208,7 +213,7 @@ public sealed class ClipManager
         _mediaSourceManager = mediaSourceManager;
         _serverConfig = serverConfig;
         _logger = logger;
-        _logger.LogInformation("JellyClip: gestore clip avviato (istanza {Instance}), cartella {Dir}", _instanceId, ClipDirectory);
+        _logger.LogInformation("JellyClip: clip manager started (instance {Instance}), folder {Dir}", _instanceId, ClipDirectory);
         LoadIndex();
     }
 
@@ -246,7 +251,7 @@ public sealed class ClipManager
                 if (clip.Status == ClipStatus.Processing)
                 {
                     clip.Status = ClipStatus.Failed;
-                    clip.Error = "Interrotta dal riavvio del server: creala di nuovo.";
+                    SetError(clip, new ClipException("err.interrupted"));
                     clip.ExpiresAt = now.AddMinutes(2);
                 }
                 else if (clip.Status == ClipStatus.Ready && !File.Exists(FilePath(clip.Id, clip.Extension)))
@@ -263,12 +268,19 @@ public sealed class ClipManager
                 restored++;
             }
 
-            _logger.LogInformation("JellyClip: {Count} clip ripristinate dopo il riavvio", restored);
+            _logger.LogInformation("JellyClip: {Count} clips restored after the restart", restored);
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
-            _logger.LogWarning(ex, "JellyClip: impossibile leggere l'elenco delle clip salvato");
+            _logger.LogWarning(ex, "JellyClip: could not read the saved clip list");
         }
+    }
+
+    private static void SetError(ClipInfo clip, Exception ex)
+    {
+        clip.Error = ex.Message;
+        clip.ErrorCode = (ex as ClipException)?.Code;
+        clip.ErrorArgs = (ex as ClipException)?.Args;
     }
 
     private void SaveIndex()
@@ -284,7 +296,7 @@ public sealed class ClipManager
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                _logger.LogWarning(ex, "JellyClip: impossibile salvare l'elenco delle clip");
+                _logger.LogWarning(ex, "JellyClip: could not save the clip list");
             }
         }
     }
@@ -343,7 +355,7 @@ public sealed class ClipManager
         }
 
         _clips.TryRemove(id, out _);
-        _logger.LogInformation("JellyClip: clip {Id} eliminata dall'utente (stato {Status}, istanza {Instance})", id, clip.Status, _instanceId);
+        _logger.LogInformation("JellyClip: clip {Id} deleted by the user (status {Status}, instance {Instance})", id, clip.Status, _instanceId);
         DeleteClipFiles(id, "eliminata dall'utente");
         SaveIndex();
         return true;
@@ -374,12 +386,12 @@ public sealed class ClipManager
         string? path = source?.Path ?? item.Path;
         if (source is not null && source.Protocol != MediaProtocol.File)
         {
-            throw new InvalidOperationException("Questo contenuto non è un file locale (stream remoto/Live TV): non è possibile creare una clip.");
+            throw new ClipException("err.notLocal");
         }
 
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
         {
-            throw new InvalidOperationException("File sorgente non trovato sul server.");
+            throw new ClipException("err.sourceMissing");
         }
 
         var streams = (IReadOnlyList<MediaStream>?)source?.MediaStreams ?? Array.Empty<MediaStream>();
@@ -414,7 +426,7 @@ public sealed class ClipManager
             return new SubtitleOption
             {
                 Index = s.Index,
-                Label = string.IsNullOrWhiteSpace(s.DisplayTitle) ? $"Traccia {s.Index}" : s.DisplayTitle!,
+                Label = string.IsNullOrWhiteSpace(s.DisplayTitle) ? string.Empty : s.DisplayTitle!,
                 IsText = !image,
                 // Image subtitles can only be overlaid from inside the same file.
                 Supported = !image || !s.IsExternal
@@ -429,9 +441,10 @@ public sealed class ClipManager
         var config = Config;
 
         var active = _clips.Values.Count(c => c.UserId == user.Id && c.Status != ClipStatus.Failed);
-        if (active >= Math.Max(1, config.MaxClipsPerUser))
+        var maxActive = Math.Max(1, config.MaxClipsPerUser);
+        if (active >= maxActive)
         {
-            throw new InvalidOperationException($"Hai già {active} clip attive: eliminane una o attendi che scadano.");
+            throw new ClipException("err.tooManyClips", maxActive);
         }
 
         var source = ResolveSource(user, item, request.MediaSourceId, request.AudioStreamIndex);
@@ -442,14 +455,14 @@ public sealed class ClipManager
         {
             if (!config.AllowSubtitleBurnIn)
             {
-                throw new InvalidOperationException("L'amministratore ha disattivato i sottotitoli impressi.");
+                throw new ClipException("err.subtitlesDisabled");
             }
 
             subtitle = source.Streams.FirstOrDefault(s => s.Index == subIdx && s.Type == MediaStreamType.Subtitle)
-                ?? throw new InvalidOperationException("Traccia sottotitoli non trovata.");
+                ?? throw new ClipException("err.subtitlesNotFound");
             if (IsImageSubtitle(subtitle) && subtitle.IsExternal)
             {
-                throw new InvalidOperationException("Questi sottotitoli (immagini in un file esterno) non possono essere impressi.");
+                throw new ClipException("err.subtitlesUnsupported");
             }
         }
 
@@ -487,7 +500,7 @@ public sealed class ClipManager
         _clips[clip.Id] = clip;
         SaveIndex();
         _logger.LogInformation(
-            "JellyClip: clip {Id} in preparazione ({Name}, {Start:0.0}s +{Dur:0.0}s, formato {Format}{Size}, sottotitoli {Subs}, HDR {Hdr}, istanza {Instance})",
+            "JellyClip: creating clip {Id} ({Name}, {Start:0.0}s +{Dur:0.0}s, format {Format}{Size}, subtitles {Subs}, HDR {Hdr}, instance {Instance})",
             clip.Id, clip.ItemName, clip.StartSeconds, clip.DurationSeconds, clip.Format, clip.TargetSizeMb > 0 ? " " + clip.TargetSizeMb + " MB" : string.Empty, subtitle?.Index.ToString(CultureInfo.InvariantCulture) ?? "no", source.IsHdr, _instanceId);
         _ = Task.Run(() => EncodeAsync(clip, source, subtitle));
         return clip;
@@ -548,25 +561,25 @@ public sealed class ClipManager
             if (ok && clip.Format == ClipFormats.Small && new FileInfo(partPath).Length > clip.TargetSizeMb * 1024L * 1024L)
             {
                 // Still too big (variable bitrate): one more try with a lower bitrate.
-                _logger.LogInformation("JellyClip: clip {Id} troppo grande ({Size} byte), ricodifico con bitrate più basso", clip.Id, new FileInfo(partPath).Length);
+                _logger.LogInformation("JellyClip: clip {Id} too large ({Size} bytes), encoding again at a lower bitrate", clip.Id, new FileInfo(partPath).Length);
                 (ok, encoderUsed, stderr) = await RunPlanAsync(plan, hw, SmallBitrate(clip, 0.75)).ConfigureAwait(false);
             }
 
             if (!ok)
             {
-                throw new InvalidOperationException($"ffmpeg non è riuscito a creare la clip: {LastLines(stderr, 4)}");
+                throw new ClipException("err.ffmpeg", LastLines(stderr, 4));
             }
 
             if (!_clips.ContainsKey(clip.Id))
             {
-                TryDeleteFile(partPath, "clip eliminata durante la codifica");
+                TryDeleteFile(partPath, "clip deleted while encoding");
                 return;
             }
 
             File.Move(partPath, finalPath, true);
             if (subFile is not null)
             {
-                TryDeleteFile(subFile, "sottotitoli temporanei");
+                TryDeleteFile(subFile, "temporary subtitles");
             }
 
             clip.HasThumbnail = await CreateThumbnailAsync(clip, finalPath).ConfigureAwait(false);
@@ -577,17 +590,17 @@ public sealed class ClipManager
             clip.ExpiresAt = clip.ReadyAt.Value.AddMinutes(Math.Max(1, config.RetentionMinutes));
             clip.Error = null;
             clip.Status = ClipStatus.Ready;
-            _logger.LogInformation("JellyClip: clip {Id} creata ({Name}, {Start}s +{Dur}s, {Size} byte, codificatore {Encoder})", clip.Id, clip.ItemName, clip.StartSeconds, clip.DurationSeconds, clip.SizeBytes, encoderUsed);
+            _logger.LogInformation("JellyClip: clip {Id} created ({Name}, {Start}s +{Dur}s, {Size} bytes, encoder {Encoder})", clip.Id, clip.ItemName, clip.StartSeconds, clip.DurationSeconds, clip.SizeBytes, encoderUsed);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "JellyClip: creazione clip {Id} fallita", clip.Id);
-            clip.Error = ex.Message;
+            _logger.LogError(ex, "JellyClip: creating clip {Id} failed", clip.Id);
+            SetError(clip, ex);
             clip.Status = ClipStatus.Failed;
             // Failed entries are kept briefly so the client can show the error.
             clip.ExpiresAt = DateTime.UtcNow.AddMinutes(2);
-            TryDeleteFile(partPath, "codifica fallita");
-            TryDeleteFile(FilePath(clip.Id, "sub.ass"), "codifica fallita");
+            TryDeleteFile(partPath, "encoding failed");
+            TryDeleteFile(FilePath(clip.Id, "sub.ass"), "encoding failed");
         }
         finally
         {
@@ -612,15 +625,15 @@ public sealed class ClipManager
                 return (true, hw.Name, err);
             }
 
-            _logger.LogWarning("JellyClip: codifica hardware {Hw} fallita per la clip {Id} (codice {Code}), riprovo con x264: {Err}", hw.Name, plan.Clip.Id, code, LastLines(err, 3));
-            TryDeleteFile(plan.Output, "tentativo hardware fallito");
+            _logger.LogWarning("JellyClip: hardware encoding {Hw} failed for clip {Id} (code {Code}), retrying with x264: {Err}", hw.Name, plan.Clip.Id, code, LastLines(err, 3));
+            TryDeleteFile(plan.Output, "failed hardware attempt");
         }
 
         var copy = Config.StreamCopy && plan.Clip.Format == ClipFormats.Mp4 && plan.Subtitle is null && !plan.Tonemap;
         var (code2, err2) = await RunFfmpegAsync(BuildArguments(plan, null, videoBitrate, copy), timeout).ConfigureAwait(false);
         var ok = code2 == 0 && File.Exists(plan.Output) && new FileInfo(plan.Output).Length > 0;
-        var name = plan.Clip.Format == ClipFormats.Gif ? "gif" : copy ? "copia" : hw is null ? "x264" : "x264 (ripiego)";
-        return (ok, name, ok ? err2 : $"codice {code2}: {err2}");
+        var name = plan.Clip.Format == ClipFormats.Gif ? "gif" : copy ? "copy" : hw is null ? "x264" : "x264 (fallback)";
+        return (ok, name, ok ? err2 : $"code {code2}: {err2}");
     }
 
     private static long SmallBitrate(ClipInfo clip, double factor)
@@ -797,7 +810,7 @@ public sealed class ClipManager
         var (code, err) = await RunFfmpegAsync(args, TimeSpan.FromMinutes(3)).ConfigureAwait(false);
         if (code != 0 || !File.Exists(output))
         {
-            throw new InvalidOperationException($"Impossibile leggere i sottotitoli: {LastLines(err, 3)}");
+            throw new ClipException("err.subtitlesUnreadable", LastLines(err, 3));
         }
 
         return (output, offset);
@@ -939,7 +952,7 @@ public sealed class ClipManager
             {
                 _clips.TryRemove(clip.Id, out _);
                 DeleteClipFiles(clip.Id, "scaduta");
-                _logger.LogInformation("JellyClip: clip {Id} scaduta ed eliminata", clip.Id);
+                _logger.LogInformation("JellyClip: clip {Id} expired and deleted", clip.Id);
                 changed = true;
             }
         }
@@ -982,7 +995,7 @@ public sealed class ClipManager
             var age = now - stamp;
             if (age > maxAge)
             {
-                TryDeleteFile(file, $"file orfano vecchio di {age.TotalMinutes:0} minuti");
+                TryDeleteFile(file, $"orphan file, {age.TotalMinutes:0} minutes old");
             }
         }
     }
@@ -994,12 +1007,12 @@ public sealed class ClipManager
             if (File.Exists(path))
             {
                 File.Delete(path);
-                _logger.LogInformation("JellyClip: file {File} eliminato ({Reason}, istanza {Instance})", System.IO.Path.GetFileName(path), reason, _instanceId);
+                _logger.LogInformation("JellyClip: file {File} deleted ({Reason}, instance {Instance})", System.IO.Path.GetFileName(path), reason, _instanceId);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logger.LogWarning(ex, "JellyClip: impossibile eliminare {Path}", path);
+            _logger.LogWarning(ex, "JellyClip: could not delete {Path}", path);
         }
     }
 

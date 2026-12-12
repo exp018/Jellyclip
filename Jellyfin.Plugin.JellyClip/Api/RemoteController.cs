@@ -68,7 +68,7 @@ public sealed class RemoteController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(new { Error = ex.Message });
+            return BadRequest(JellyClipController.ApiError(ex));
         }
     }
 
@@ -88,7 +88,7 @@ public sealed class RemoteController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(new { Error = ex.Message });
+            return BadRequest(JellyClipController.ApiError(ex));
         }
     }
 
@@ -109,7 +109,7 @@ public sealed class RemoteController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(new { Error = ex.Message });
+            return BadRequest(JellyClipController.ApiError(ex));
         }
     }
 

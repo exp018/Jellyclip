@@ -4,6 +4,8 @@
     if (window.__jellyClipLoaded) return;
     window.__jellyClipLoaded = true;
 
+    var I18N = window.JellyClipI18n; // anteposto a questo script dal server
+    var tr = I18N.t;
     var settings = null;
     var rec = null;          // registrazione in corso: { itemId, name, mediaSourceId, audioStreamIndex, start, startVideoTime, startedAt }
     var busy = false;        // richiesta di start/stop in corso
@@ -40,12 +42,13 @@
     function headerState() {
         return 'layout=' + document.documentElement.className
             + ' header=' + !!document.querySelector('header, .skinHeader')
-            + ' cerca=' + !!document.querySelector('header a[href="#/search"], .skinHeader a[href="#/search"], .skinHeader .headerSearchButton')
-            + ' cercaVisibili=' + Array.prototype.filter.call(document.querySelectorAll('header a[href="#/search"], .skinHeader a[href="#/search"], .skinHeader .headerSearchButton'), function (el) { return el.getClientRects().length > 0; }).length
-            + ' forbici=' + !!document.querySelector('.jcHeaderRemote')
-            + ' forbiciVisibili=' + (function (el) { return !!el && el.getClientRects().length > 0; })(document.querySelector('.jcHeaderRemote'))
-            + ' nativo=' + !!window.NativeShell
-            + ' pagina=' + location.hash.slice(0, 40);
+            + ' search=' + !!document.querySelector('header a[href="#/search"], .skinHeader a[href="#/search"], .skinHeader .headerSearchButton')
+            + ' searchVisible=' + Array.prototype.filter.call(document.querySelectorAll('header a[href="#/search"], .skinHeader a[href="#/search"], .skinHeader .headerSearchButton'), function (el) { return el.getClientRects().length > 0; }).length
+            + ' scissors=' + !!document.querySelector('.jcHeaderRemote')
+            + ' scissorsVisible=' + (function (el) { return !!el && el.getClientRects().length > 0; })(document.querySelector('.jcHeaderRemote'))
+            + ' native=' + !!window.NativeShell
+            + ' lang=' + document.documentElement.lang + '>' + I18N.language()
+            + ' page=' + location.hash.slice(0, 40);
     }
 
     function authHeaders(extra) {
@@ -64,7 +67,7 @@
             return r.text().then(function (t) {
                 var data = null;
                 try { data = t ? JSON.parse(t) : null; } catch (e) { data = t; }
-                if (!r.ok) throw new Error((data && data.Error) || (typeof data === 'string' && data) || ('HTTP ' + r.status));
+                if (!r.ok) throw I18N.toError(data, r.status);
                 return data;
             });
         });
@@ -78,8 +81,8 @@
             commonPromise = new Promise(function (resolve, reject) {
                 var s = document.createElement('script');
                 s.src = (SCRIPT_BASE || api().getUrl('').replace(/\/$/, '')) + '/JellyClip/CommonScript?v=__JC_VERSION__';
-                s.onload = function () { window.JellyClipCommon ? resolve(window.JellyClipCommon) : reject(new Error('script comune non valido')); };
-                s.onerror = function () { commonPromise = null; reject(new Error('impossibile caricare lo script comune')); };
+                s.onload = function () { window.JellyClipCommon ? resolve(window.JellyClipCommon) : reject(new Error('invalid common script')); };
+                s.onerror = function () { commonPromise = null; reject(new Error('could not load the common script')); };
                 document.head.appendChild(s);
             });
         }
@@ -138,7 +141,7 @@
     function getNowPlaying(videoTime) {
         return request('GET', 'Sessions?deviceId=' + encodeURIComponent(api().deviceId())).then(function (sessions) {
             var s = (sessions || []).filter(function (x) { return x.NowPlayingItem; })[0];
-            if (!s) throw new Error('Nessuna riproduzione attiva trovata per questo dispositivo.');
+            if (!s) throw new Error(tr('err.noPlayback'));
             var ps = s.PlayState || {};
             var serverPos = (ps.PositionTicks || 0) / 1e7;
             if (!ps.IsPaused && s.LastPlaybackCheckIn) {
@@ -191,7 +194,7 @@
             busy = false;
             updateRecUi();
             recTimer = setInterval(recTick, 250);
-            toast('Registrazione avviata da ' + fmt(rec.start) + ' — premi di nuovo ✂ (o C) per fermare');
+            toast(tr('rec.startedHint', fmt(rec.start)));
         }).catch(function (err) {
             busy = false;
             toast('JellyClip: ' + err.message, true);
@@ -215,7 +218,7 @@
             rec.lostSince = rec.lostSince || Date.now();
             if (Date.now() - rec.lostSince > 3000) {
                 cancelRec();
-                toast('Registrazione annullata: la riproduzione è terminata.', true);
+                toast(tr('rec.cancelledEnded'), true);
                 return;
             }
         } else {
@@ -223,7 +226,7 @@
         }
         var el = recElapsed();
         if (settings && el >= settings.MaxClipSeconds) {
-            toast('Raggiunta la durata massima (' + fmt(settings.MaxClipSeconds) + '): registrazione fermata.');
+            toast(tr('rec.maxReached', fmt(settings.MaxClipSeconds)));
             stopRec();
             return;
         }
@@ -244,7 +247,7 @@
         var vt = currentVideoTime();
         clearInterval(recTimer); recTimer = null;
         getNowPlaying(vt).then(function (np) {
-            if (np.itemId !== r.itemId) throw new Error('Il contenuto in riproduzione è cambiato durante la registrazione.');
+            if (np.itemId !== r.itemId) throw new Error(tr('err.contentChanged'));
             var end = np.position;
             // Se e' lo stesso elemento video usiamo la differenza di currentTime: e' la misura piu' precisa.
             if (typeof vt === 'number' && typeof r.startVideoTime === 'number') {
@@ -280,8 +283,8 @@
         return Promise.all([common(), loadSettings()]).then(function (res) {
             return res[0].finishDraft(client, draft, res[1]);
         }).then(function (clip) {
-            if (!clip) { toast('Clip annullata.'); return; }
-            toast('Clip ' + fmt(clip.StartSeconds) + ' → ' + fmt(clip.StartSeconds + clip.DurationSeconds) + ' in preparazione...');
+            if (!clip) { toast(tr('clip.cancelled')); return; }
+            toast(tr('clip.creating', fmt(clip.StartSeconds), fmt(clip.StartSeconds + clip.DurationSeconds)));
             openPanel();
         });
     }
@@ -296,7 +299,7 @@
             var np = res[2];
             var end = np.position;
             var start = Math.max(0, end - Math.min(n, res[1].MaxClipSeconds));
-            if (end - start < 1) throw new Error('La riproduzione è appena iniziata: non c\'è ancora niente da salvare.');
+            if (end - start < 1) throw new Error(tr('err.nothingToSave'));
             busy = false;
             return finishDraft({
                 ItemId: np.itemId,
@@ -316,14 +319,14 @@
     function updateRecUi() {
         document.querySelectorAll('.btnJellyClip').forEach(function (b) {
             b.innerHTML = rec ? ICON_STOP : ICON_CUT;
-            b.title = rec ? 'Ferma registrazione clip (C)' : 'Registra clip (C)';
+            b.title = rec ? tr('btn.stop') : tr('btn.record');
             b.classList.toggle('jc-recording', !!rec);
         });
         var badge = document.querySelector('.jc-rec-badge');
         if (rec && !badge) {
             badge = document.createElement('div');
             badge.className = 'jc-rec-badge';
-            badge.title = 'Clicca per fermare';
+            badge.title = tr('rec.clickToStop');
             badge.innerHTML = '<span class="jc-dot"></span>REC <span class="jc-rec-time">0:00</span>';
             badge.addEventListener('click', function (e) { e.stopPropagation(); stopRec(); });
             document.body.appendChild(badge);
@@ -339,7 +342,8 @@
         if (!p) {
             p = document.createElement('div');
             p.className = 'jc-panel';
-            p.innerHTML = '<div class="jc-panel-head"><span>' + ICON_CUT + ' Le mie clip</span><button class="jc-x" title="Chiudi">✕</button></div><div class="jc-prefs-slot"></div><div class="jc-items"><div class="jc-sub">Caricamento...</div></div>';
+            p.dir = I18N.dir();
+            p.innerHTML = '<div class="jc-panel-head"><span>' + ICON_CUT + ' ' + tr('btn.myClips') + '</span><button class="jc-x" title="' + tr('ui.close') + '">✕</button></div><div class="jc-prefs-slot"></div><div class="jc-items"><div class="jc-sub">' + tr('ui.loading') + '</div></div>';
             p.querySelector('.jc-x').addEventListener('click', closePanel);
             common().then(function (C) {
                 var slot = p.querySelector('.jc-prefs-slot');
@@ -369,7 +373,7 @@
     function downloadClip(c, btn, el) {
         if (downloading[c.Id]) return;
         downloading[c.Id] = true;
-        btn.disabled = true; btn.textContent = 'Preparo...';
+        btn.disabled = true; btn.textContent = tr('ui.preparing');
         request('POST', 'JellyClip/Clips/' + c.Id + '/DownloadTicket').then(function (res) {
             var link = api().getUrl(res.Url);
             // Il server risponde con "Content-Disposition: attachment": il browser scarica senza lasciare la pagina.
@@ -380,7 +384,7 @@
             document.body.appendChild(a);
             a.click();
             setTimeout(function () { a.remove(); }, 1000);
-            btn.textContent = 'Scarica di nuovo';
+            btn.textContent = tr('ui.downloadAgain');
             // Ripiego per app/browser che ignorano il download: link da aprire a mano (valido 5 minuti).
             var alt = el.querySelector('.jc-alt');
             if (!alt) {
@@ -388,10 +392,10 @@
                 alt.className = 'jc-alt';
                 el.appendChild(alt);
             }
-            alt.innerHTML = 'Il download non parte? <a target="_blank" rel="noopener" href="' + escapeHtml(link) + '">Apri il file</a> e salvalo (link valido 5 minuti).';
+            alt.innerHTML = tr('dl.notStarted', '<a target="_blank" rel="noopener" href="' + escapeHtml(link) + '">', '</a>');
         }).catch(function (err) {
-            btn.textContent = 'Scarica';
-            toast('Download non riuscito: ' + err.message, true);
+            btn.textContent = tr('ui.download');
+            toast(tr('dl.failed', err.message), true);
         }).then(function () {
             downloading[c.Id] = false;
             btn.disabled = false;
@@ -401,7 +405,7 @@
     function updateCountdowns() {
         document.querySelectorAll('.jc-panel [data-exp]').forEach(function (el) {
             var left = (new Date(el.getAttribute('data-exp')).getTime() - Date.now()) / 1000;
-            el.textContent = left > 0 ? 'disponibile ancora ' + fmt(left) : 'scaduta';
+            el.textContent = left > 0 ? tr('clip.available', fmt(left)) : tr('clip.expired');
         });
     }
 
@@ -415,7 +419,7 @@
             var json = JSON.stringify(clips);
             if (json === lastListJson) return;
             lastListJson = json;
-            if (!clips || !clips.length) { box.innerHTML = '<div class="jc-sub">Nessuna clip. Premi ✂ durante la riproduzione per registrarne una, oppure ⟲ per salvare gli ultimi secondi.</div>'; return; }
+            if (!clips || !clips.length) { box.innerHTML = '<div class="jc-sub">' + tr('panel.empty') + '</div>'; return; }
             box.innerHTML = '';
             var share = C && C.canShareFiles();
             clips.forEach(function (c) {
@@ -425,20 +429,20 @@
                 var title = '<div class="t">' + escapeHtml(c.ItemName) + '</div>' + (C ? C.chips(c) : '');
                 if (c.Status === 'Ready') {
                     el.innerHTML = '<div class="jcx-row"><img class="jcx-thumb" alt=""><div class="jcx-grow">' + title +
-                        '<div class="m">' + meta + ' · ' + (c.SizeBytes / 1048576).toFixed(1) + ' MB · <span data-exp="' + c.ExpiresAt + '"></span></div></div></div>' +
-                        '<div class="jc-btns"><button class="jc-btn primary b-dl">Scarica</button>' + (share ? '<button class="jc-btn b-share">Condividi</button>' : '') + '<button class="jc-btn danger b-del">Elimina</button></div>';
+                        '<div class="m">' + meta + ' · ' + I18N.num(c.SizeBytes / 1048576, 1) + ' MB · <span data-exp="' + c.ExpiresAt + '"></span></div></div></div>' +
+                        '<div class="jc-btns"><button class="jc-btn primary b-dl">' + tr('ui.download') + '</button>' + (share ? '<button class="jc-btn b-share">' + tr('ui.share') + '</button>' : '') + '<button class="jc-btn danger b-del">' + tr('ui.delete') + '</button></div>';
                     if (C) C.loadThumb(client, c, el.querySelector('.jcx-thumb')); else el.querySelector('.jcx-thumb').hidden = true;
                     var dl = el.querySelector('.b-dl');
-                    if (downloading[c.Id]) { dl.disabled = true; dl.textContent = 'Preparo...'; }
+                    if (downloading[c.Id]) { dl.disabled = true; dl.textContent = tr('ui.preparing'); }
                     dl.addEventListener('click', function () { downloadClip(c, dl, el); });
                     var sh = el.querySelector('.b-share');
-                    if (sh) sh.addEventListener('click', function () { C.shareClip(client, c, sh, function (e) { toast('Condivisione non riuscita: ' + e.message, true); }); });
+                    if (sh) sh.addEventListener('click', function () { C.shareClip(client, c, sh, function (e) { toast(tr('share.failed', e.message), true); }); });
                 } else if (c.Status === 'Processing') {
-                    el.innerHTML = title + '<div class="m">' + meta + ' · <b>in preparazione...</b></div>' +
-                        '<div class="jc-btns"><button class="jc-btn danger b-del">Annulla</button></div>';
+                    el.innerHTML = title + '<div class="m">' + meta + ' · <b>' + tr('clip.processing') + '</b></div>' +
+                        '<div class="jc-btns"><button class="jc-btn danger b-del">' + tr('ui.cancel') + '</button></div>';
                 } else {
-                    el.innerHTML = title + '<div class="m">' + meta + '</div><div class="jc-err">Errore: ' + escapeHtml(c.Error || 'sconosciuto') + '</div>' +
-                        '<div class="jc-btns"><button class="jc-btn danger b-del">Rimuovi</button></div>';
+                    el.innerHTML = title + '<div class="m">' + meta + '</div><div class="jc-err">' + escapeHtml(tr('clip.error', I18N.error(c) || tr('ui.unknown'))) + '</div>' +
+                        '<div class="jc-btns"><button class="jc-btn danger b-del">' + tr('ui.remove') + '</button></div>';
                 }
                 el.querySelector('.b-del').addEventListener('click', function () {
                     request('DELETE', 'JellyClip/Clips/' + c.Id).then(refreshList).catch(function (e) { toast(e.message, true); });
@@ -504,7 +508,7 @@
     function updateLastButtons() {
         var n = lastSecondsPref();
         document.querySelectorAll('.btnJellyClipLast').forEach(function (b) {
-            b.title = 'Salva gli ultimi ' + n + ' secondi';
+            b.title = tr('btn.last', n);
             var lbl = b.querySelector('.jc-last-n');
             if (lbl) lbl.textContent = n;
         });
@@ -513,9 +517,9 @@
     function addButtons() {
         document.querySelectorAll('.videoOsdBottom .buttons').forEach(function (bar) {
             if (bar.querySelector('.btnJellyClip')) return;
-            var rb = makeButton('btnJellyClip', ICON_CUT, 'Registra clip (C)', toggleRec);
-            var sb = makeButton('btnJellyClipLast', ICON_LAST, 'Salva gli ultimi secondi', saveLast);
-            var lb = makeButton('btnJellyClipList', ICON_LIST, 'Le mie clip', togglePanel);
+            var rb = makeButton('btnJellyClip', ICON_CUT, tr('btn.record'), toggleRec);
+            var sb = makeButton('btnJellyClipLast', ICON_LAST, tr('btn.last', lastSecondsPref()), saveLast);
+            var lb = makeButton('btnJellyClipList', ICON_LIST, tr('btn.myClips'), togglePanel);
             var anchor = bar.querySelector('.btnVideoOsdSettings, .btnSubtitles, .btnAudio');
             [rb, sb, lb].forEach(function (b) { if (anchor) bar.insertBefore(b, anchor); else bar.appendChild(b); });
         });
@@ -550,6 +554,21 @@
         return null;
     }
 
+    // La lingua viene passata al telecomando, che puo' aprirsi in un altro browser (es. dall'app Android).
+    function remoteUrl() {
+        return api().getUrl('JellyClip/Remote') + '?lang=' + encodeURIComponent(I18N.language());
+    }
+
+    /** Aggiorna i testi gia' presenti quando in Jellyfin cambia la lingua. */
+    function onLanguageChange() {
+        var a = document.querySelector('.jcHeaderRemote');
+        if (a) { a.title = tr('btn.remote'); a.href = remoteUrl(); }
+        document.querySelectorAll('.btnJellyClipList').forEach(function (b) { b.title = tr('btn.myClips'); });
+        updateRecUi();
+        updateLastButtons();
+        if (document.querySelector('.jc-panel')) { closePanel(); openPanel(); }
+    }
+
     function addHeaderLink() {
         var search = visibleSearch();
         var existing = document.querySelector('.jcHeaderRemote');
@@ -558,10 +577,10 @@
         if (existing) { search.parentNode.insertBefore(existing, search); return; }
         var a = document.createElement('a');
         a.className = 'jcHeaderRemote';
-        a.href = api().getUrl('JellyClip/Remote');
+        a.href = remoteUrl();
         a.target = '_blank';
         a.rel = 'noopener';
-        a.title = 'JellyClip – telecomando clip (TV e altre app)';
+        a.title = tr('btn.remote');
         a.innerHTML = ICON_CUT;
         search.parentNode.insertBefore(a, search);
     }
@@ -569,18 +588,18 @@
     var startTries = 0;
     function start() {
         if (!window.ApiClient) {
-            if (++startTries === 40) diag('ApiClient assente', headerState());
+            if (++startTries === 40) diag('ApiClient missing', headerState());
             setTimeout(start, 500);
             return;
         }
-        diag('avviato', headerState());
-        setTimeout(function () { diag('stato dopo 4s', headerState()); }, 4000);
-        setTimeout(function () { diag('stato dopo 15s', headerState()); }, 15000);
+        diag('started', headerState());
+        setTimeout(function () { diag('state after 4s', headerState()); }, 4000);
+        setTimeout(function () { diag('state after 15s', headerState()); }, 15000);
         window.addEventListener('error', function (e) {
-            if (e && e.filename && e.filename.indexOf('JellyClip') >= 0) diag('errore', e.message + ' @' + e.lineno);
+            if (e && e.filename && e.filename.indexOf('JellyClip') >= 0) diag('error', e.message + ' @' + e.lineno);
         });
         injectStyles();
-        common().then(function (C) { C.injectCss(); updateLastButtons(); }).catch(function (e) { diag('errore script comune', e.message); });
+        common().then(function (C) { C.injectCss(); updateLastButtons(); }).catch(function (e) { diag('common script error', e.message); });
         new MutationObserver(function () {
             // Jellyfin puo' tenere in memoria piu' barre del player (es. episodio precedente): controlla ognuna.
             var bars = document.querySelectorAll('.videoOsdBottom .buttons');
@@ -589,6 +608,7 @@
             }
             addHeaderLink();
         }).observe(document.body, { childList: true, subtree: true });
+        new MutationObserver(onLanguageChange).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
         // Un'intestazione puo' essere nascosta solo cambiando classe/stile (nessuna modifica al DOM osservata).
         setInterval(addHeaderLink, 2000);
         addButtons();

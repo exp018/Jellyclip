@@ -172,7 +172,7 @@ public sealed class RemoteRecorder
 
     private SessionInfo GetOwnPlayingSession(Guid userId, string sessionId) =>
         PlayingSessions(userId).FirstOrDefault(s => s.Id == sessionId)
-        ?? throw new InvalidOperationException("Il dispositivo non sta più riproducendo nulla.");
+        ?? throw new ClipException("err.deviceIdle");
 
     public RemoteRecording Start(User user, string sessionId)
     {
@@ -188,7 +188,7 @@ public sealed class RemoteRecorder
             StartedAt = DateTime.UtcNow
         };
         _recordings[session.Id] = rec;
-        _logger.LogInformation("JellyClip telecomando: REC su {Device} ({Client}) da {Start:0.0}s", session.DeviceName, session.Client, rec.StartSeconds);
+        _logger.LogInformation("JellyClip remote: REC on {Device} ({Client}) from {Start:0.0}s", session.DeviceName, session.Client, rec.StartSeconds);
         return rec;
     }
 
@@ -202,25 +202,25 @@ public sealed class RemoteRecorder
     {
         if (!_recordings.TryGetValue(sessionId, out var rec) || rec.UserId != user.Id)
         {
-            throw new InvalidOperationException("Nessuna registrazione in corso su questo dispositivo.");
+            throw new ClipException("err.notRecording");
         }
 
         var session = GetOwnPlayingSession(user.Id, sessionId);
         if (session.FullNowPlayingItem!.Id != rec.ItemId)
         {
             _recordings.TryRemove(sessionId, out _);
-            throw new InvalidOperationException("Il contenuto in riproduzione è cambiato durante la registrazione: registrazione annullata.");
+            throw new ClipException("err.contentChanged");
         }
 
         var end = EstimatePosition(session);
         var duration = Math.Min(end - rec.StartSeconds, ClipManager.Config.MaxClipSeconds);
         if (duration < 1)
         {
-            throw new InvalidOperationException("La registrazione deve durare almeno 1 secondo (hai riavvolto durante la registrazione?).");
+            throw new ClipException("err.tooShort");
         }
 
         _recordings.TryRemove(sessionId, out _);
-        _logger.LogInformation("JellyClip telecomando: STOP su {Device} a {End:0.0}s (durata {Dur:0.0}s)", session.DeviceName, end, duration);
+        _logger.LogInformation("JellyClip remote: STOP on {Device} at {End:0.0}s (length {Dur:0.0}s)", session.DeviceName, end, duration);
         return new ClipDraft
         {
             ItemId = rec.ItemId,
@@ -243,10 +243,10 @@ public sealed class RemoteRecorder
         var start = Math.Max(0, end - seconds);
         if (end - start < 1)
         {
-            throw new InvalidOperationException("La riproduzione è appena iniziata: non c'è ancora niente da salvare.");
+            throw new ClipException("err.nothingToSave");
         }
 
-        _logger.LogInformation("JellyClip telecomando: ultimi {Sec:0}s su {Device} ({Start:0.0}s → {End:0.0}s)", seconds, session.DeviceName, start, end);
+        _logger.LogInformation("JellyClip remote: last {Sec:0}s on {Device} ({Start:0.0}s → {End:0.0}s)", seconds, session.DeviceName, start, end);
         return new ClipDraft
         {
             ItemId = session.FullNowPlayingItem!.Id,
@@ -265,7 +265,7 @@ public sealed class RemoteRecorder
         var ok = _recordings.TryGetValue(sessionId, out var rec) && rec.UserId == userId && _recordings.TryRemove(sessionId, out _);
         if (ok)
         {
-            _logger.LogInformation("JellyClip telecomando: registrazione annullata sulla sessione {Session}", sessionId);
+            _logger.LogInformation("JellyClip remote: recording cancelled on session {Session}", sessionId);
         }
 
         return ok;

@@ -32,7 +32,7 @@ public sealed class ClipCleanupService : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "JellyClip: errore durante la pulizia delle clip");
+                _logger.LogError(ex, "JellyClip: error while cleaning up clips");
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
