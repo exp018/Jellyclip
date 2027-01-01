@@ -48,7 +48,7 @@ public sealed class RemoteController : ControllerBase
         }
 
         var c = ClipManager.Config;
-        return Ok(new { c.MaxClipSeconds, c.RetentionMinutes, c.GifMaxSeconds, c.AllowSubtitleBurnIn, Sessions = _recorder.GetSessions(user.Id) });
+        return Ok(new { c.MaxClipSeconds, c.RetentionMinutes, c.GifMaxSeconds, c.AllowSubtitleBurnIn, Allowed = ClipManager.IsAllowed(user), Sessions = _recorder.GetSessions(user.Id) });
     }
 
     [HttpPost("Sessions/{sessionId}/Start")]
@@ -59,6 +59,11 @@ public sealed class RemoteController : ControllerBase
         if (user is null)
         {
             return Unauthorized();
+        }
+
+        if (!ClipManager.IsAllowed(user))
+        {
+            return StatusCode(403, JellyClipController.ApiError(new ClipException("err.notAllowed")));
         }
 
         try
@@ -101,6 +106,11 @@ public sealed class RemoteController : ControllerBase
         if (user is null)
         {
             return Unauthorized();
+        }
+
+        if (!ClipManager.IsAllowed(user))
+        {
+            return StatusCode(403, JellyClipController.ApiError(new ClipException("err.notAllowed")));
         }
 
         try

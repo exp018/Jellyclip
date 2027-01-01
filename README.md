@@ -39,7 +39,7 @@ While a movie or episode is playing in the web client, the player bar shows thre
 
 - **✂ Record** (or the **C** key): press to start, and a **● REC 0:00** badge appears; press again (or click the badge) to stop.
 - **⟲ 30 Save the last seconds**: clips what you have just watched, without having pressed REC first. Choose the length (10–120 s) in the **My clips** panel.
-- **My clips**: your clips with thumbnails, and buttons to **Download**, **Share** (on phones) and **Delete**.
+- **My clips**: your clips, with the progress of those being created. Tap the thumbnail to watch a clip without downloading it; then **Download**, **Share** (on phones) and **Delete**.
 
 The file you download is yours to keep. The copy on the server is deleted **10 minutes** after it is created.
 
@@ -48,6 +48,7 @@ The file you download is yours to keep. The copy on the server is deleted **10 m
 After you stop recording or save the last seconds, the **Trim the clip** window opens:
 
 - the first and last frame, each with **−5 −1 +1 +5** second buttons;
+- **▶ Preview**: watch the selected part before creating the clip. It is low resolution, has no subtitles and shows at most the first 60 seconds; the film pauses in the meantime;
 - **Format**: full-quality MP4, video **≤ 8 MB** (Discord), **≤ 16 MB** (WhatsApp), **≤ 25 MB**, or **animated GIF** (up to 20 s, no sound);
 - **Subtitles burned into the video**: the track you are using in the player is preselected; you can pick another one or none;
 - **Don't ask again**: creates clips straight away with the same options. To bring the window back, tick **Trim before creating** in the panel.
@@ -84,10 +85,13 @@ In phone browsers that support file sharing (such as Chrome and Safari), **Share
 | Convert HDR to SDR | on |
 | Allow burned-in subtitles | on |
 | Maximum GIF length | 20 s |
+| Users who can create clips | everyone |
+| Only users allowed to download media | off |
 | GIF width | 480 px |
 | GIF frames per second | 12 |
 | Copy streams without re-encoding | off |
 | Add the button to the web client automatically | on |
+| Write diagnostics to the Jellyfin log | on |
 
 ## Languages
 
@@ -108,7 +112,9 @@ Log messages are always in English.
 - Only the person who created a clip (or an administrator) can download it. The download button creates a temporary link valid for 5 minutes, which works for anyone who has it during that time.
 - Recording is cancelled if you switch to something else or close the player.
 - Clips are stored in Jellyfin's cache folder (`<cache>/jellyclip`).
-- **Diagnostics**: the script writes a few "JellyClip client" lines to the Jellyfin log each time it starts (at most 60 per minute).
+- **Diagnostics**: the script writes a few "JellyClip client" lines to the Jellyfin log each time it starts (at most 60 per minute). It can be turned off in the settings.
+- **Permissions**: users who cannot create clips do not see the buttons, and the server refuses their requests. A change applies once the page is reloaded. Clips they had already created stay available until they expire.
+- The Jellyfin log shows which user creates each clip.
 
 ## API
 
@@ -121,6 +127,7 @@ Log messages are always in English.
 - `DELETE /JellyClip/Clips/{id}`
 - `GET /JellyClip/Items/{itemId}/Info`: runtime, HDR and available subtitle tracks
 - `GET /JellyClip/Items/{itemId}/Frame?t=seconds`: JPEG frame (for trimming)
+- `GET /JellyClip/Items/{itemId}/Preview?start=&end=`: small MP4 of the selected part (first 60 seconds)
 - `GET /JellyClip/Remote`: the remote page
 - `GET /JellyClip/Remote/Sessions`: the user's playing devices, with estimated position and REC state
 - `POST /JellyClip/Remote/Sessions/{sessionId}/Start` · `/Stop` · `/Cancel` · `/Last?seconds=30` (Stop and Last return a draft to confirm with `POST /JellyClip/Clips`)

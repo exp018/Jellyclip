@@ -129,8 +129,8 @@
 
   var client = {
     json: api,
-    blob: function (path) {
-      return fetch(base + '/' + path, { headers: authHeaders() }).then(function (r) {
+    blob: function (path, signal) {
+      return fetch(base + '/' + path, { headers: authHeaders(), signal: signal }).then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.blob();
       });
@@ -176,9 +176,13 @@
   function renderSessions() {
     var box = document.getElementById('sessions');
     // Ricostruisce il DOM solo se cambia qualcosa di strutturale, cosi' i tocchi non vanno persi.
-    var sig = JSON.stringify(state.sessions.map(function (s) { return [s.SessionId, s.ItemId, s.ItemName, s.DeviceName, s.IsPaused, s.RecordingStartSeconds, !!busy[s.SessionId]]; }));
+    var sig = JSON.stringify(state.sessions.map(function (s) { return [s.SessionId, s.ItemId, s.ItemName, s.DeviceName, s.IsPaused, s.RecordingStartSeconds, !!busy[s.SessionId]]; })) + state.settings.Allowed;
     if (sig === lastSig) { tick(); return; }
     lastSig = sig;
+    if (state.settings.Allowed === false) {
+      box.innerHTML = '<div class="card empty">' + tr('err.notAllowed') + '</div>';
+      return;
+    }
     if (!state.sessions.length) {
       box.innerHTML = '<div class="card empty">' + tr('remote.noDevices') + '<br><span class="sub">' + tr('remote.noDevicesHint') + '</span></div>';
       return;
@@ -285,8 +289,8 @@
   var lastClips = '';
   function loadClips() {
     return api('GET', 'JellyClip/Clips').then(function (clips) {
-      var json = JSON.stringify(clips);
-      if (json === lastClips) { countdowns(); return; }
+      var json = C ? C.listSignature(clips) : JSON.stringify(clips);
+      if (json === lastClips) { countdowns(); if (C) C.updateProgress(document, clips); return; }
       lastClips = json;
       var box = document.getElementById('clips');
       if (!clips.length) { box.innerHTML = '<div class="card empty">' + tr('remote.noClips') + '</div>'; return; }
@@ -298,16 +302,18 @@
         var head = '<div class="title">' + esc(c.ItemName) + '</div>' + (C ? C.chips(c) : '');
         if (c.Status === 'Ready') {
           var share = C && C.canShareFiles();
-          el.innerHTML = '<div class="jcx-row"><img class="jcx-thumb" alt=""><div class="jcx-grow">' + head +
+          el.innerHTML = '<div class="jcx-row"><button class="jcx-play" title="' + tr('ui.play') + '" aria-label="' + tr('ui.play') + '"><img class="jcx-thumb" alt=""></button><div class="jcx-grow">' + head +
             '<div class="meta">' + meta + ' · ' + I18N.num(c.SizeBytes / 1048576, 1) + ' MB · <span data-exp="' + esc(c.ExpiresAt) + '"></span></div></div></div>' +
             '<div class="row"><button class="btn primary dl">' + tr('ui.download') + '</button>' + (share ? '<button class="btn sh">' + tr('ui.share') + '</button>' : '') + '<button class="btn danger del">' + tr('ui.delete') + '</button></div>';
           if (C) C.loadThumb(client, c, el.querySelector('.jcx-thumb')); else el.querySelector('.jcx-thumb').hidden = true;
+          var pl = el.querySelector('.jcx-play');
+          if (C) pl.addEventListener('click', function () { C.playClip(client, c); }); else pl.hidden = true;
           var dl = el.querySelector('.dl');
           dl.addEventListener('click', function () { download(c, dl, el); });
           var sh = el.querySelector('.sh');
           if (sh) sh.addEventListener('click', function () { C.shareClip(client, c, sh, function (e) { toast(tr('share.failed', e.message), true); }); });
         } else if (c.Status === 'Processing') {
-          el.innerHTML = head + '<div class="meta">' + meta + ' · <b>' + tr('clip.processing') + '</b></div><div class="row"><button class="btn danger del">' + tr('ui.cancel') + '</button></div>';
+          el.innerHTML = head + '<div class="meta">' + meta + ' · <b data-prog-text="' + c.Id + '">' + tr('clip.processing') + '</b></div>' + (C ? C.progressHtml(c) : '') + '<div class="row"><button class="btn danger del">' + tr('ui.cancel') + '</button></div>';
         } else {
           el.innerHTML = head + '<div class="meta">' + meta + '</div><div class="err">' + esc(tr('clip.error', I18N.error(c) || tr('ui.unknown'))) + '</div><div class="row"><button class="btn danger del">' + tr('ui.remove') + '</button></div>';
         }
@@ -317,6 +323,7 @@
         box.appendChild(el);
       });
       countdowns();
+      if (C) C.updateProgress(document, clips);
     }).catch(function (e) {
       document.getElementById('clips').innerHTML = '<div class="card err">' + esc(e.message) + '</div>';
     });
@@ -366,7 +373,8 @@
     loadSessions();
     loadClips();
     setInterval(function () { if (!document.hidden) loadSessions(); }, 2000);
-    setInterval(function () { if (!document.hidden) loadClips(); }, 3000);
+    var clipTick = 0;
+    setInterval(function () { if (!document.hidden && (++clipTick % 3 === 0 || document.querySelector('[data-prog]'))) loadClips(); }, 1000);
     setInterval(tick, 250);
     setInterval(countdowns, 1000);
   });

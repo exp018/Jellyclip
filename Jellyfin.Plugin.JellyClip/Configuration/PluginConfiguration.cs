@@ -1,3 +1,4 @@
+using System;
 using MediaBrowser.Model.Plugins;
 
 namespace Jellyfin.Plugin.JellyClip.Configuration;
@@ -48,4 +49,13 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>GIF frames per second.</summary>
     public int GifFps { get; set; } = 12;
+
+    /// <summary>Only users with Jellyfin's download permission can create clips.</summary>
+    public bool RequireDownloadPermission { get; set; }
+
+    /// <summary>Ids of the users who cannot create clips (everyone else can, new users included).</summary>
+    public string[] BlockedUserIds { get; set; } = Array.Empty<string>();
+
+    /// <summary>Write the client script's diagnostic lines to the Jellyfin log.</summary>
+    public bool ClientDiagnostics { get; set; } = true;
 }

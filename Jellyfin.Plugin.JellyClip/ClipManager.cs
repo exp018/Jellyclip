@@ -8,10 +8,12 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Database.Implementations.Entities;
+using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.JellyClip.Configuration;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Configuration;
@@ -85,6 +87,10 @@ public sealed class ClipInfo
     public string? Encoder { get; set; }
 
     public bool HasThumbnail { get; set; }
+
+    /// <summary>Encoding progress, 0-99 (null while waiting or when ffmpeg cannot tell, e.g. for GIFs).</summary>
+    [JsonIgnore]
+    public int? Progress { get; set; }
 }
 
 public static class ClipFormats
@@ -196,6 +202,7 @@ public sealed class ClipManager
     private readonly object _slotLock = new();
     private readonly object _saveLock = new();
     private readonly SemaphoreSlim _frameSlots = new(2, 2);
+    private readonly SemaphoreSlim _previewSlots = new(2, 2);
     private int _runningEncodes;
     private readonly string _instanceId = Convert.ToHexString(RandomNumberGenerator.GetBytes(3)).ToLowerInvariant();
 
@@ -218,6 +225,22 @@ public sealed class ClipManager
     }
 
     public static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
+
+    /// <summary>Longest part of a selection shown by the preview in the trim window.</summary>
+    public const int PreviewMaxSeconds = 60;
+
+    /// <summary>Whether the administrator lets this user create clips.</summary>
+    public static bool IsAllowed(User user)
+    {
+        var config = Config;
+        if ((config.BlockedUserIds ?? Array.Empty<string>()).Any(id => Guid.TryParse(id, out var blocked) && blocked == user.Id))
+        {
+            return false;
+        }
+
+        return !config.RequireDownloadPermission
+            || user.Permissions.Any(p => p.Kind == PermissionKind.EnableContentDownloading && p.Value);
+    }
 
     public string ClipDirectory => System.IO.Path.Combine(_paths.CachePath, "jellyclip");
 
@@ -356,7 +379,7 @@ public sealed class ClipManager
 
         _clips.TryRemove(id, out _);
         _logger.LogInformation("JellyClip: clip {Id} deleted by the user (status {Status}, instance {Instance})", id, clip.Status, _instanceId);
-        DeleteClipFiles(id, "eliminata dall'utente");
+        DeleteClipFiles(id, "deleted by the user");
         SaveIndex();
         return true;
     }
@@ -438,6 +461,11 @@ public sealed class ClipManager
     /// <summary>Validates the request and starts encoding in the background.</summary>
     public ClipInfo Create(User user, BaseItem item, ClipRequest request)
     {
+        if (!IsAllowed(user))
+        {
+            throw new ClipException("err.notAllowed");
+        }
+
         var config = Config;
 
         var active = _clips.Values.Count(c => c.UserId == user.Id && c.Status != ClipStatus.Failed);
@@ -500,8 +528,8 @@ public sealed class ClipManager
         _clips[clip.Id] = clip;
         SaveIndex();
         _logger.LogInformation(
-            "JellyClip: creating clip {Id} ({Name}, {Start:0.0}s +{Dur:0.0}s, format {Format}{Size}, subtitles {Subs}, HDR {Hdr}, instance {Instance})",
-            clip.Id, clip.ItemName, clip.StartSeconds, clip.DurationSeconds, clip.Format, clip.TargetSizeMb > 0 ? " " + clip.TargetSizeMb + " MB" : string.Empty, subtitle?.Index.ToString(CultureInfo.InvariantCulture) ?? "no", source.IsHdr, _instanceId);
+            "JellyClip: creating clip {Id} for user {User} ({Name}, {Start:0.0}s +{Dur:0.0}s, format {Format}, subtitles {Subs}, HDR {Hdr}, instance {Instance})",
+            clip.Id, user.Username, clip.ItemName, clip.StartSeconds, clip.DurationSeconds, clip.TargetSizeMb > 0 ? $"{clip.Format} {clip.TargetSizeMb} MB" : clip.Format, subtitle?.Index.ToString(CultureInfo.InvariantCulture) ?? "no", source.IsHdr, _instanceId);
         _ = Task.Run(() => EncodeAsync(clip, source, subtitle));
         return clip;
     }
@@ -589,6 +617,7 @@ public sealed class ClipManager
             clip.ReadyAt = DateTime.UtcNow;
             clip.ExpiresAt = clip.ReadyAt.Value.AddMinutes(Math.Max(1, config.RetentionMinutes));
             clip.Error = null;
+            clip.Progress = null;
             clip.Status = ClipStatus.Ready;
             _logger.LogInformation("JellyClip: clip {Id} created ({Name}, {Start}s +{Dur}s, {Size} bytes, encoder {Encoder})", clip.Id, clip.ItemName, clip.StartSeconds, clip.DurationSeconds, clip.SizeBytes, encoderUsed);
         }
@@ -617,9 +646,13 @@ public sealed class ClipManager
     private async Task<(bool Ok, string Encoder, string StdErr)> RunPlanAsync(EncodePlan plan, HardwareEncoder? hw, long videoBitrate)
     {
         var timeout = TimeSpan.FromMinutes(15);
+        // A GIF is written only once its palette is known: ffmpeg has no useful progress for it.
+        Action<double>? progress = plan.Clip.Format == ClipFormats.Gif
+            ? null
+            : seconds => plan.Clip.Progress = (int)Math.Clamp(seconds / Math.Max(0.1, plan.Clip.DurationSeconds) * 100, 0, 99);
         if (hw is not null)
         {
-            var (code, err) = await RunFfmpegAsync(BuildArguments(plan, hw, videoBitrate), timeout).ConfigureAwait(false);
+            var (code, err) = await RunFfmpegAsync(BuildArguments(plan, hw, videoBitrate), timeout, progress).ConfigureAwait(false);
             if (code == 0 && File.Exists(plan.Output) && new FileInfo(plan.Output).Length > 0)
             {
                 return (true, hw.Name, err);
@@ -630,7 +663,7 @@ public sealed class ClipManager
         }
 
         var copy = Config.StreamCopy && plan.Clip.Format == ClipFormats.Mp4 && plan.Subtitle is null && !plan.Tonemap;
-        var (code2, err2) = await RunFfmpegAsync(BuildArguments(plan, null, videoBitrate, copy), timeout).ConfigureAwait(false);
+        var (code2, err2) = await RunFfmpegAsync(BuildArguments(plan, null, videoBitrate, copy), timeout, progress).ConfigureAwait(false);
         var ok = code2 == 0 && File.Exists(plan.Output) && new FileInfo(plan.Output).Length > 0;
         var name = plan.Clip.Format == ClipFormats.Gif ? "gif" : copy ? "copy" : hw is null ? "x264" : "x264 (fallback)";
         return (ok, name, ok ? err2 : $"code {code2}: {err2}");
@@ -863,13 +896,75 @@ public sealed class ClipManager
         }
     }
 
-    private async Task<(int ExitCode, string StdErr)> RunFfmpegAsync(List<string> args, TimeSpan timeout)
+    /// <summary>
+    /// A small video (360p, no subtitles) of a part of the source, to check a selection before creating the clip.
+    /// Null when the server is busy or ffmpeg fails.
+    /// </summary>
+    public async Task<byte[]?> GetPreviewAsync(User user, BaseItem item, string? mediaSourceId, int? audioStreamIndex, double start, double duration, CancellationToken cancellationToken)
     {
-        var (code, err, _) = await RunFfmpegAsync(args, timeout, false).ConfigureAwait(false);
+        var source = ResolveSource(user, item, mediaSourceId, audioStreamIndex);
+        var inv = CultureInfo.InvariantCulture;
+        var chain = "scale=-2:'min(360,ih)'";
+        if (Config.TonemapHdr && source.IsHdr)
+        {
+            chain += "," + TonemapFilter;
+        }
+
+        if (!await _previewSlots.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        // A real file (not a pipe): browsers need the index at the start of the MP4 to play and seek it.
+        var output = FilePath(Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), "preview");
+        try
+        {
+            Directory.CreateDirectory(ClipDirectory);
+            var args = new List<string>
+            {
+                "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
+                "-ss", Math.Max(0, start).ToString("0.###", inv), "-i", source.Path,
+                "-t", Math.Clamp(duration, 1, PreviewMaxSeconds).ToString("0.###", inv),
+                "-map", "0:v:0", "-map", source.AudioIndex is int a ? "0:" + a.ToString(inv) : "0:a:0?",
+                "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
+                "-vf", chain + ",format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
+                "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart", "-f", "mp4", output
+            };
+            var (code, err, _) = await RunFfmpegAsync(args, TimeSpan.FromSeconds(90), false, null, cancellationToken).ConfigureAwait(false);
+            if (code != 0 || !File.Exists(output))
+            {
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger.LogWarning("JellyClip: preview failed (code {Code}): {Err}", code, LastLines(err, 3));
+                }
+
+                return null;
+            }
+
+            return await File.ReadAllBytesAsync(output, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _previewSlots.Release();
+            try
+            {
+                File.Delete(output);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "JellyClip: could not delete {Path}", output);
+            }
+        }
+    }
+
+    private async Task<(int ExitCode, string StdErr)> RunFfmpegAsync(List<string> args, TimeSpan timeout, Action<double>? progress = null)
+    {
+        var (code, err, _) = await RunFfmpegAsync(args, timeout, false, progress).ConfigureAwait(false);
         return (code, err);
     }
 
-    private async Task<(int ExitCode, string StdErr, byte[] StdOut)> RunFfmpegAsync(List<string> args, TimeSpan timeout, bool captureStdout)
+    /// <param name="progress">Receives the seconds written so far.</param>
+    private async Task<(int ExitCode, string StdErr, byte[] StdOut)> RunFfmpegAsync(List<string> args, TimeSpan timeout, bool captureStdout, Action<double>? progress = null, CancellationToken cancellationToken = default)
     {
         var psi = new ProcessStartInfo
         {
@@ -880,6 +975,12 @@ public sealed class ClipManager
             CreateNoWindow = true,
             WorkingDirectory = Directory.Exists(ClipDirectory) ? ClipDirectory : string.Empty
         };
+        if (progress is not null)
+        {
+            psi.ArgumentList.Add("-progress");
+            psi.ArgumentList.Add("pipe:1");
+        }
+
         foreach (var a in args)
         {
             psi.ArgumentList.Add(a);
@@ -894,6 +995,20 @@ public sealed class ClipManager
                 stderr.AppendLine(e.Data);
             }
         };
+        if (progress is not null)
+        {
+            // Lines like "out_time_us=1234567" ("N/A" until the first frame).
+            process.OutputDataReceived += (_, e) =>
+            {
+                const string Key = "out_time_us=";
+                if (e.Data is string line && line.StartsWith(Key, StringComparison.Ordinal)
+                    && long.TryParse(line.AsSpan(Key.Length), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var us))
+                {
+                    progress(us / 1_000_000.0);
+                }
+            };
+        }
+
         process.Start();
         process.BeginErrorReadLine();
 
@@ -909,7 +1024,8 @@ public sealed class ClipManager
             readOut = Task.CompletedTask;
         }
 
-        using var cts = new CancellationTokenSource(timeout);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(timeout);
         try
         {
             await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
@@ -951,7 +1067,7 @@ public sealed class ClipManager
             if (clip.ExpiresAt is DateTime exp && exp <= now)
             {
                 _clips.TryRemove(clip.Id, out _);
-                DeleteClipFiles(clip.Id, "scaduta");
+                DeleteClipFiles(clip.Id, "expired");
                 _logger.LogInformation("JellyClip: clip {Id} expired and deleted", clip.Id);
                 changed = true;
             }

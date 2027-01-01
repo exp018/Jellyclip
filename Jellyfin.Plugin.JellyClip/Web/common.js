@@ -64,6 +64,14 @@
             '.jcx-chips{display:flex;gap:4px;flex-wrap:wrap;margin:2px 0 6px}.jcx-chip{font-size:.72em;background:#3a3a3a;border-radius:10px;padding:1px 8px;opacity:.9}' +
             '.jcx-thumb{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#111;flex:none}' +
             '.jcx-row{display:flex;gap:10px;align-items:flex-start}.jcx-grow{flex:1;min-width:0}' +
+            '.jcx-play{position:relative;flex:none;padding:0;border:0;background:none;cursor:pointer;line-height:0;border-radius:6px;min-width:44px;min-height:44px}' +
+            '.jcx-play::after{content:"";position:absolute;left:50%;top:50%;width:34px;height:34px;transform:translate(-50%,-50%);border-radius:50%;background:rgba(0,0,0,.6) url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'white\'%3E%3Cpath d=\'M8 5v14l11-7z\'/%3E%3C/svg%3E") center/24px no-repeat}' +
+            '.jcx-play:hover::after,.jcx-play:focus-visible::after{background-color:#00a4dc}' +
+            '.jcx-prog{height:6px;background:#444;border-radius:3px;overflow:hidden;margin:2px 0 10px}.jcx-prog>div{height:100%;width:0;background:#00a4dc;transition:width 1s linear}' +
+            '.jcx-prog.wait>div{width:30%;animation:jcxWait 1.4s ease-in-out infinite alternate}@keyframes jcxWait{to{margin-left:70%}}' +
+            '.jcx-video{display:block;width:100%;max-height:60vh;background:#000;border-radius:8px;object-fit:contain}' +
+            '.jcx-pv{margin-top:12px}.jcx-pv .jcx-btn{width:100%}.jcx-pv .jcx-video{max-height:34vh}' +
+            '.jcx-dialog.jcx-player{width:min(960px,100%)}' +
             '.jcx-prefs{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:.85em;margin:4px 0 10px;opacity:.9}' +
             '.jcx-prefs select{background:#2c2c2c;color:#fff;border:1px solid #444;border-radius:6px;padding:3px 6px;font:inherit}' +
             '.jcx-prefs label{display:flex;gap:6px;align-items:center;cursor:pointer}';
@@ -72,6 +80,123 @@
         st.textContent = css;
         document.head.appendChild(st);
     }
+
+    /* ---------- riproduzione dentro le finestre del plugin ---------- */
+
+    /** Il player (o la pagina) non deve ricevere tasti o clic fatti nella finestra. */
+    function isolate(ov, onEscape) {
+        ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown', 'keyup', 'keypress', 'dblclick', 'wheel'].forEach(function (ev) {
+            ov.addEventListener(ev, function (e) {
+                e.stopPropagation();
+                if (ev === 'keydown' && e.key === 'Escape') onEscape();
+            });
+        });
+        ov.addEventListener('click', function (e) { if (e.target === ov) onEscape(); });
+    }
+
+    /** Mette in pausa il film mentre si guarda una clip. Restituisce la funzione che lo fa ripartire. */
+    function pauseOthers() {
+        var paused = Array.prototype.filter.call(document.querySelectorAll('video:not(.jcx-video)'), function (v) { return !v.paused && !v.ended; });
+        paused.forEach(function (v) { v.pause(); });
+        return function () {
+            paused.forEach(function (v) { if (v.isConnected && v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () { }); } });
+            paused = [];
+        };
+    }
+
+    function newVideo() {
+        var v = document.createElement('video');
+        v.className = 'jcx-video';
+        v.controls = true;
+        v.playsInline = true;
+        v.setAttribute('playsinline', '');
+        return v;
+    }
+
+    /** Libera subito file e connessione di un video che non serve piu'. */
+    function dropVideo(v) {
+        if (!v) return;
+        v.pause();
+        v.removeAttribute('src');
+        v.load();
+        v.remove();
+    }
+
+    function tryPlay(v) { var p = v.play(); if (p && p.catch) p.catch(function () { }); } // se il browser lo impedisce restano i controlli
+
+    /** Guarda una clip pronta senza scaricarla. */
+    function playClip(client, clip) {
+        injectCss();
+        if (document.querySelector('.jcx-overlay')) return;
+        var opener = document.activeElement;
+        var ov = document.createElement('div');
+        ov.className = 'jcx-overlay';
+        ov.dir = I18N.dir();
+        ov.innerHTML = '<div class="jcx-dialog jcx-player" role="dialog" aria-modal="true"><h3>' + esc(clip.ItemName) + '</h3>' +
+            '<div class="jcx-sub">' + fmt(clip.StartSeconds) + ' → ' + fmt(clip.StartSeconds + clip.DurationSeconds) + '</div>' +
+            '<div class="jcx-media"><div class="jcx-note">' + tr('ui.loading') + '</div></div>' +
+            '<div class="jcx-warn" hidden></div><div class="jcx-actions"><button class="jcx-btn jcx-close">' + tr('ui.close') + '</button></div></div>';
+        var resume = pauseOthers();
+        var video = null;
+        function close() {
+            if (!ov.isConnected) return;
+            dropVideo(video);
+            ov.remove();
+            resume();
+            if (opener && opener.isConnected) opener.focus();
+        }
+        function fail(msg) {
+            if (!ov.isConnected) return;
+            var w = ov.querySelector('.jcx-warn');
+            w.hidden = false;
+            w.textContent = msg;
+        }
+        isolate(ov, close);
+        ov.querySelector('.jcx-close').addEventListener('click', close);
+        document.body.appendChild(ov);
+        ov.querySelector('.jcx-close').focus();
+        client.json('POST', 'JellyClip/Clips/' + clip.Id + '/DownloadTicket').then(function (res) {
+            if (!ov.isConnected) return;
+            var box = ov.querySelector('.jcx-media');
+            box.innerHTML = '';
+            var media;
+            if (clip.Extension === 'gif') {
+                media = document.createElement('img');
+                media.className = 'jcx-video';
+                media.alt = '';
+            } else {
+                media = video = newVideo();
+            }
+            media.addEventListener('error', function () { fail(tr('play.failed')); });
+            media.src = client.url(res.Url);
+            box.appendChild(media);
+            if (video) tryPlay(video);
+        }).catch(function (e) {
+            if (!ov.isConnected) return;
+            ov.querySelector('.jcx-media').innerHTML = '';
+            fail(e.message);
+        });
+    }
+
+    /* ---------- avanzamento ---------- */
+
+    function progressHtml(c) { return '<div class="jcx-prog wait" data-prog="' + esc(c.Id) + '"><div></div></div>'; }
+
+    /** Aggiorna barra e testo delle clip in preparazione senza ricostruire l'elenco. */
+    function updateProgress(root, clips) {
+        clips.forEach(function (c) {
+            var bar = c.Status === 'Processing' && root.querySelector('[data-prog="' + c.Id + '"]');
+            if (!bar) return;
+            var known = typeof c.Progress === 'number';
+            bar.classList.toggle('wait', !known);
+            bar.firstChild.style.width = known ? c.Progress + '%' : '';
+            var txt = root.querySelector('[data-prog-text="' + c.Id + '"]');
+            if (txt) txt.textContent = known ? tr('clip.progress', c.Progress) : tr('clip.processing');
+        });
+    }
+
+    /** Firma dell'elenco: cambia solo quando va ridisegnato (l'avanzamento da solo no). */
+    function listSignature(clips) { return JSON.stringify(clips, function (k, v) { return k === 'Progress' ? undefined : v; }); }
 
     /* ---------- formati ---------- */
 
@@ -165,6 +290,7 @@
                 '<div class="jcx-ends">' +
                 endHtml('start', tr('trim.start')) + endHtml('end', tr('trim.end')) +
                 '</div>' +
+                '<div class="jcx-pv"><button class="jcx-btn jcx-pv-btn"></button><div class="jcx-pv-box" hidden></div><div class="jcx-note jcx-pv-note" hidden></div></div>' +
                 '<div class="jcx-dur"></div><div class="jcx-warn" hidden></div>' +
                 '<div class="jcx-field"><label>' + tr('trim.format') + '</label><select class="jcx-format">' +
                 formatOptions(settings).map(function (o) { return '<option value="' + o.v + '">' + esc(o.label) + '</option>'; }).join('') +
@@ -182,14 +308,61 @@
                     '<button class="jcx-btn" data-d="1">+1</button><button class="jcx-btn" data-d="5">+5</button></div></div>';
             }
 
-            // Il player non deve ricevere tasti o clic mentre l'editor e' aperto.
-            ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown', 'keyup', 'keypress', 'dblclick', 'wheel'].forEach(function (ev) {
-                ov.addEventListener(ev, function (e) {
-                    e.stopPropagation();
-                    if (ev === 'keydown' && e.key === 'Escape') close(null);
+            isolate(ov, function () { close(null); });
+
+            /* Anteprima del tratto scelto: piccola e senza sottotitoli, preparata dal server su richiesta. */
+            var PREVIEW_MAX = 60;
+            var pv = { video: null, url: null, abort: null, resume: null };
+            function resetPreview() {
+                if (pv.abort) pv.abort.abort();
+                dropVideo(pv.video);
+                if (pv.url) URL.revokeObjectURL(pv.url);
+                if (pv.resume) pv.resume();
+                pv = { video: null, url: null, abort: null, resume: null };
+                ov.querySelector('.jcx-pv-box').hidden = true;
+                ov.querySelector('.jcx-pv-note').hidden = true;
+                var b = ov.querySelector('.jcx-pv-btn');
+                b.hidden = false;
+                b.disabled = false;
+                b.textContent = '▶ ' + tr('preview.button');
+            }
+            function pvNote(msg) {
+                var n = ov.querySelector('.jcx-pv-note');
+                n.hidden = !msg;
+                n.textContent = msg || '';
+            }
+            function loadPreview() {
+                resetPreview();
+                var btn = ov.querySelector('.jcx-pv-btn');
+                btn.disabled = true;
+                btn.textContent = tr('preview.loading');
+                var mine = pv;
+                mine.abort = new AbortController();
+                var path = 'JellyClip/Items/' + draft.ItemId + '/Preview?start=' + st.start.toFixed(2) + '&end=' + st.end.toFixed(2) +
+                    (draft.MediaSourceId ? '&mediaSourceId=' + encodeURIComponent(draft.MediaSourceId) : '') +
+                    (typeof draft.AudioStreamIndex === 'number' ? '&audioStreamIndex=' + draft.AudioStreamIndex : '');
+                var long = st.end - st.start > PREVIEW_MAX;
+                client.blob(path, mine.abort.signal).then(function (b) {
+                    if (pv !== mine || !ov.isConnected) return;
+                    mine.url = URL.createObjectURL(b);
+                    mine.video = newVideo();
+                    mine.video.addEventListener('error', function () { if (pv === mine && mine.video.getAttribute('src')) { resetPreview(); pvNote(tr('preview.failed')); } });
+                    mine.resume = pauseOthers();
+                    mine.video.src = mine.url;
+                    var box = ov.querySelector('.jcx-pv-box');
+                    box.appendChild(mine.video);
+                    box.hidden = false;
+                    btn.hidden = true;
+                    pvNote(long ? tr('preview.partial', PREVIEW_MAX) : '');
+                    tryPlay(mine.video);
+                }).catch(function () {
+                    if (pv !== mine || !ov.isConnected) return;
+                    resetPreview();
+                    pvNote(tr('preview.failed'));
                 });
-            });
-            ov.addEventListener('click', function (e) { if (e.target === ov) close(null); });
+            }
+            resetPreview();
+            ov.querySelector('.jcx-pv-btn').addEventListener('click', loadPreview);
 
             var formatSel = ov.querySelector('.jcx-format');
             formatSel.value = st.key;
@@ -235,6 +408,7 @@
                 warn.hidden = !msg;
                 warn.textContent = msg;
                 ok.disabled = !!msg;
+                if (dur < 1) ov.querySelector('.jcx-pv-btn').disabled = true;
             }
 
             function step(which, d) {
@@ -242,6 +416,7 @@
                 if (runtime) v = Math.min(v, runtime);
                 v = Math.max(0, v);
                 st[which] = Math.round(v * 10) / 10;
+                resetPreview();
                 render();
                 loadFrame(which);
             }
@@ -256,11 +431,12 @@
                 st.key = formatSel.value;
                 // Passando a GIF, accorcia tenendo la fine.
                 var lim = limits();
-                if (st.end - st.start > lim) { st.start = Math.max(0, st.end - lim); loadFrame('start'); }
+                if (st.end - st.start > lim) { st.start = Math.max(0, st.end - lim); resetPreview(); loadFrame('start'); }
                 render();
             });
 
             function close(result) {
+                resetPreview();
                 Object.keys(frameUrls).forEach(function (k) { URL.revokeObjectURL(frameUrls[k]); });
                 ov.remove();
                 resolve(result);
@@ -399,6 +575,10 @@
         canShareFiles: canShareFiles,
         shareClip: shareClip,
         loadThumb: loadThumb,
+        playClip: playClip,
+        progressHtml: progressHtml,
+        updateProgress: updateProgress,
+        listSignature: listSignature,
         prefsControls: prefsControls
     };
 })();

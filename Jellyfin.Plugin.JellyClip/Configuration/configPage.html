@@ -71,6 +71,18 @@
                         </label>
                         <div class="fieldDescription checkboxFieldDescription" data-jc-i18n="cfg.subsDesc">Users can burn a subtitle track into the video.</div>
                     </div>
+                    <div style="margin:0 0 1.8em">
+                        <h3 class="checkboxListLabel" data-jc-i18n="cfg.users">Users who can create clips</h3>
+                        <div id="JellyClipUsers" class="checkboxList paperList" style="padding:.5em 1em"></div>
+                        <div class="fieldDescription" data-jc-i18n="cfg.usersDesc">New users can create clips until you clear their box.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="RequireDownloadPermission" name="RequireDownloadPermission" type="checkbox" is="emby-checkbox" />
+                            <span data-jc-i18n="cfg.downloadPerm">Only users allowed to download media</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription" data-jc-i18n="cfg.downloadPermDesc">Users without Jellyfin's media download permission cannot create clips.</div>
+                    </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="GifMaxSeconds" data-jc-i18n="cfg.gifMax">Maximum GIF length (seconds)</label>
                         <input id="GifMaxSeconds" name="GifMaxSeconds" type="number" is="emby-input" min="1" />
@@ -97,6 +109,13 @@
                         </label>
                         <div class="fieldDescription checkboxFieldDescription" data-jc-i18n="cfg.injectDesc">Reload the browser page after changing this.</div>
                     </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="ClientDiagnostics" name="ClientDiagnostics" type="checkbox" is="emby-checkbox" />
+                            <span data-jc-i18n="cfg.diag">Write diagnostics to the Jellyfin log</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription" data-jc-i18n="cfg.diagDesc">A few lines each time the web client is opened: useful when the buttons do not appear.</div>
+                    </div>
                     <div>
                         <button is="emby-button" type="submit" class="raised button-submit block emby-button">
                             <span data-jc-i18n="cfg.save">Save</span>
@@ -109,7 +128,7 @@
             var JellyClipConfig = {
                 pluginUniqueId: '68d6abfa-11eb-4f9f-b204-6889bc708eab',
                 numberFields: ['RetentionMinutes', 'MaxClipSeconds', 'MaxClipsPerUser', 'MaxConcurrentEncodes', 'MaxHeight', 'Crf', 'GifMaxSeconds', 'GifWidth', 'GifFps'],
-                boolFields: ['StreamCopy', 'InjectClientScript', 'UseHardwareEncoding', 'TonemapHdr', 'AllowSubtitleBurnIn']
+                boolFields: ['StreamCopy', 'InjectClientScript', 'UseHardwareEncoding', 'TonemapHdr', 'AllowSubtitleBurnIn', 'RequireDownloadPermission', 'ClientDiagnostics']
             };
 
             // Same language as Jellyfin. The texts are already loaded unless the player script is turned off.
@@ -122,10 +141,31 @@
                 document.head.appendChild(script);
             };
 
+            JellyClipConfig.normId = function (id) { return String(id || '').replace(/-/g, '').toLowerCase(); };
+
+            // One box per user; only the blocked ones are saved, so new users can create clips.
+            JellyClipConfig.showUsers = function (users, blocked) {
+                var box = document.querySelector('#JellyClipUsers');
+                box.innerHTML = '';
+                blocked = (blocked || []).map(JellyClipConfig.normId);
+                users.forEach(function (u) {
+                    var label = document.createElement('label');
+                    label.className = 'emby-checkbox-label';
+                    label.innerHTML = '<input type="checkbox" is="emby-checkbox" class="jcUser" /><span></span>';
+                    label.querySelector('span').textContent = u.Name;
+                    var input = label.querySelector('input');
+                    input.setAttribute('data-user', JellyClipConfig.normId(u.Id));
+                    input.checked = blocked.indexOf(JellyClipConfig.normId(u.Id)) < 0;
+                    box.appendChild(label);
+                });
+            };
+
             document.querySelector('#JellyClipConfigPage').addEventListener('pageshow', function () {
                 JellyClipConfig.translate();
                 Dashboard.showLoadingMsg();
-                ApiClient.getPluginConfiguration(JellyClipConfig.pluginUniqueId).then(function (config) {
+                Promise.all([ApiClient.getPluginConfiguration(JellyClipConfig.pluginUniqueId), ApiClient.getUsers()]).then(function (loaded) {
+                    var config = loaded[0];
+                    JellyClipConfig.showUsers(loaded[1], config.BlockedUserIds);
                     JellyClipConfig.numberFields.forEach(function (f) { document.querySelector('#' + f).value = config[f]; });
                     JellyClipConfig.boolFields.forEach(function (f) { document.querySelector('#' + f).checked = !!config[f]; });
                     document.querySelector('#Preset').value = config.Preset || 'veryfast';
@@ -139,6 +179,7 @@
                 ApiClient.getPluginConfiguration(JellyClipConfig.pluginUniqueId).then(function (config) {
                     JellyClipConfig.numberFields.forEach(function (f) { config[f] = parseInt(document.querySelector('#' + f).value, 10) || 0; });
                     JellyClipConfig.boolFields.forEach(function (f) { config[f] = document.querySelector('#' + f).checked; });
+                    config.BlockedUserIds = Array.prototype.filter.call(document.querySelectorAll('#JellyClipUsers .jcUser'), function (i) { return !i.checked; }).map(function (i) { return i.getAttribute('data-user'); });
                     config.Preset = document.querySelector('#Preset').value;
                     ApiClient.updatePluginConfiguration(JellyClipConfig.pluginUniqueId, config).then(function (result) {
                         Dashboard.processPluginConfigurationUpdateResult(result);

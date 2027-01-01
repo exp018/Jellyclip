@@ -34,6 +34,7 @@
         try {
             fetch(SCRIPT_BASE + '/JellyClip/ClientLog', {
                 method: 'POST',
+                keepalive: true, // arriva intero anche se la pagina viene chiusa subito dopo
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ Event: event, Detail: String(detail || '').slice(0, 300) })
             }).catch(function () { });
@@ -91,8 +92,8 @@
 
     var client = {
         json: function (method, path, body) { return request(method, path, body); },
-        blob: function (path) {
-            return fetch(api().getUrl(path), { headers: authHeaders() }).then(function (r) {
+        blob: function (path, signal) {
+            return fetch(api().getUrl(path), { headers: authHeaders(), signal: signal }).then(function (r) {
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 return r.blob();
             });
@@ -102,7 +103,29 @@
 
     function loadSettings() {
         if (settings) return Promise.resolve(settings);
-        return request('GET', 'JellyClip/Settings').then(function (s) { settings = s; return s; });
+        var user = currentUser();
+        return request('GET', 'JellyClip/Settings').then(function (s) {
+            if (user === currentUser()) { settings = s; settingsUser = user; }
+            return s;
+        });
+    }
+
+    /* Permesso di creare clip deciso dall'amministratore: finche' non si conosce, i pulsanti restano. */
+    var settingsUser = null;
+    var accessRequested = null;
+    function currentUser() {
+        try { return (api().accessToken() && api().getCurrentUserId()) || null; } catch (e) { return null; }
+    }
+    function allowed() { return !(settings && settings.Allowed === false); }
+    function checkAccess() {
+        var user = currentUser();
+        if (settings && settingsUser !== user) settings = null; // e' entrato un altro utente
+        if (!user) accessRequested = null;
+        if (user && !settings && accessRequested !== user) {
+            accessRequested = user;
+            loadSettings().catch(function () { });
+        }
+        if (!allowed()) document.querySelectorAll('.btnJellyClip,.btnJellyClipLast,.btnJellyClipList,.jcHeaderRemote').forEach(function (el) { el.remove(); });
     }
 
     function fmt(sec) {
@@ -126,7 +149,7 @@
     /* ---------- posizione di riproduzione ---------- */
 
     function getVideo() {
-        var vids = document.querySelectorAll('video');
+        var vids = document.querySelectorAll('video:not(.jcx-video)');
         for (var i = 0; i < vids.length; i++) {
             if (vids[i].offsetParent !== null || vids[i].readyState > 0) return vids[i];
         }
@@ -357,7 +380,11 @@
         lastListJson = '';
         refreshList();
         clearInterval(pollTimer);
-        pollTimer = setInterval(refreshList, 2000);
+        // Una volta al secondo mentre una clip e' in preparazione, altrimenti ogni due.
+        var tick = 0;
+        pollTimer = setInterval(function () {
+            if (++tick % 2 === 0 || document.querySelector('.jc-panel [data-prog]')) refreshList();
+        }, 1000);
     }
 
     function closePanel() {
@@ -416,8 +443,8 @@
         updateCountdowns();
         Promise.all([request('GET', 'JellyClip/Clips'), common().catch(function () { return null; })]).then(function (res) {
             var clips = res[0], C = res[1];
-            var json = JSON.stringify(clips);
-            if (json === lastListJson) return;
+            var json = C ? C.listSignature(clips) : JSON.stringify(clips);
+            if (json === lastListJson) { if (C) C.updateProgress(box, clips); return; }
             lastListJson = json;
             if (!clips || !clips.length) { box.innerHTML = '<div class="jc-sub">' + tr('panel.empty') + '</div>'; return; }
             box.innerHTML = '';
@@ -428,17 +455,19 @@
                 var meta = fmt(c.StartSeconds) + ' → ' + fmt(c.StartSeconds + c.DurationSeconds) + ' · ' + Math.round(c.DurationSeconds) + ' s';
                 var title = '<div class="t">' + escapeHtml(c.ItemName) + '</div>' + (C ? C.chips(c) : '');
                 if (c.Status === 'Ready') {
-                    el.innerHTML = '<div class="jcx-row"><img class="jcx-thumb" alt=""><div class="jcx-grow">' + title +
+                    el.innerHTML = '<div class="jcx-row"><button class="jcx-play" title="' + tr('ui.play') + '" aria-label="' + tr('ui.play') + '"><img class="jcx-thumb" alt=""></button><div class="jcx-grow">' + title +
                         '<div class="m">' + meta + ' · ' + I18N.num(c.SizeBytes / 1048576, 1) + ' MB · <span data-exp="' + c.ExpiresAt + '"></span></div></div></div>' +
                         '<div class="jc-btns"><button class="jc-btn primary b-dl">' + tr('ui.download') + '</button>' + (share ? '<button class="jc-btn b-share">' + tr('ui.share') + '</button>' : '') + '<button class="jc-btn danger b-del">' + tr('ui.delete') + '</button></div>';
                     if (C) C.loadThumb(client, c, el.querySelector('.jcx-thumb')); else el.querySelector('.jcx-thumb').hidden = true;
+                    var pl = el.querySelector('.jcx-play');
+                    if (C) pl.addEventListener('click', function () { C.playClip(client, c); }); else pl.hidden = true;
                     var dl = el.querySelector('.b-dl');
                     if (downloading[c.Id]) { dl.disabled = true; dl.textContent = tr('ui.preparing'); }
                     dl.addEventListener('click', function () { downloadClip(c, dl, el); });
                     var sh = el.querySelector('.b-share');
                     if (sh) sh.addEventListener('click', function () { C.shareClip(client, c, sh, function (e) { toast(tr('share.failed', e.message), true); }); });
                 } else if (c.Status === 'Processing') {
-                    el.innerHTML = title + '<div class="m">' + meta + ' · <b>' + tr('clip.processing') + '</b></div>' +
+                    el.innerHTML = title + '<div class="m">' + meta + ' · <b data-prog-text="' + c.Id + '">' + tr('clip.processing') + '</b></div>' + (C ? C.progressHtml(c) : '') +
                         '<div class="jc-btns"><button class="jc-btn danger b-del">' + tr('ui.cancel') + '</button></div>';
                 } else {
                     el.innerHTML = title + '<div class="m">' + meta + '</div><div class="jc-err">' + escapeHtml(tr('clip.error', I18N.error(c) || tr('ui.unknown'))) + '</div>' +
@@ -450,6 +479,7 @@
                 box.appendChild(el);
             });
             updateCountdowns();
+            if (C) C.updateProgress(box, clips);
         }).catch(function (err) {
             box.innerHTML = '<div class="jc-err">' + escapeHtml(err.message) + '</div>';
         });
@@ -515,6 +545,7 @@
     }
 
     function addButtons() {
+        if (!allowed()) return;
         document.querySelectorAll('.videoOsdBottom .buttons').forEach(function (bar) {
             if (bar.querySelector('.btnJellyClip')) return;
             var rb = makeButton('btnJellyClip', ICON_CUT, tr('btn.record'), toggleRec);
@@ -532,7 +563,7 @@
             var t = e.target;
             if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
             if (document.querySelector('.jcx-overlay')) return; // editor di ritocco aperto
-            if (!isPlayingVideo()) return;
+            if (!isPlayingVideo() || !allowed()) return;
             e.preventDefault();
             e.stopPropagation();
             toggleRec();
@@ -570,6 +601,7 @@
     }
 
     function addHeaderLink() {
+        if (!allowed()) return;
         var search = visibleSearch();
         var existing = document.querySelector('.jcHeaderRemote');
         if (existing && (isVisible(existing) || !search)) return;
@@ -610,7 +642,8 @@
         }).observe(document.body, { childList: true, subtree: true });
         new MutationObserver(onLanguageChange).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
         // Un'intestazione puo' essere nascosta solo cambiando classe/stile (nessuna modifica al DOM osservata).
-        setInterval(addHeaderLink, 2000);
+        setInterval(function () { checkAccess(); addHeaderLink(); }, 2000);
+        checkAccess();
         addButtons();
         addHeaderLink();
     }

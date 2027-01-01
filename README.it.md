@@ -39,7 +39,7 @@ Mentre guardi un film o un episodio nel client web, nella barra del player ci so
 
 - **✂ Registra** (o tasto **C**): premi per iniziare, compare il badge **● REC 0:00**; premi di nuovo (o clicca il badge) per fermare.
 - **⟲ 30 Salva gli ultimi secondi**: crea una clip con quello che hai appena visto, senza aver premuto REC prima. La durata (10–120 s) si sceglie nel pannello **Le mie clip**.
-- **Le mie clip**: elenco delle clip con miniatura, **Scarica**, **Condividi** (sul telefono) ed **Elimina**.
+- **Le mie clip**: elenco delle clip, con l'avanzamento di quelle in preparazione. Tocca la miniatura per guardare la clip senza scaricarla; poi **Scarica**, **Condividi** (sul telefono) ed **Elimina**.
 
 Il file scaricato è tuo, senza scadenza. La copia sul server viene eliminata **10 minuti** dopo la creazione.
 
@@ -48,6 +48,7 @@ Il file scaricato è tuo, senza scadenza. La copia sul server viene eliminata **
 Dopo STOP o "ultimi secondi" si apre la finestra **Ritocca la clip**:
 
 - fotogramma di inizio e di fine, con i pulsanti **−5 −1 +1 +5** secondi;
+- **▶ Anteprima**: guarda il tratto scelto prima di creare la clip. È a bassa risoluzione, senza sottotitoli e mostra al massimo i primi 60 secondi; nel frattempo il film va in pausa;
 - **formato**: MP4 a qualità piena, video **≤ 8 MB** (Discord), **≤ 16 MB** (WhatsApp), **≤ 25 MB**, oppure **GIF animata** (max 20 s, senza audio);
 - **sottotitoli impressi**: viene proposta la traccia che stai usando nel player; puoi sceglierne un'altra o nessuna;
 - **Non chiedere più**: crea subito con le stesse opzioni. Il ritocco si riattiva con la casella "Ritocca prima di creare" nel pannello.
@@ -82,9 +83,12 @@ Sui browser del telefono che supportano la condivisione di file (per esempio Chr
 | Usa l'accelerazione hardware di Jellyfin | sì |
 | Converti HDR in SDR | sì |
 | Permetti i sottotitoli impressi | sì |
+| Utenti che possono creare clip | tutti |
+| Solo chi ha il permesso di scaricare | no |
 | GIF: durata massima / larghezza / fotogrammi al secondo | 20 s / 480 px / 12 |
 | Copia stream senza ricodificare | no |
 | Aggiungi automaticamente il pulsante al client web | sì |
+| Scrivi la diagnostica nel log di Jellyfin | sì |
 
 ## Lingue
 
@@ -103,7 +107,9 @@ Pulsanti del player, ritocco, telecomando, impostazioni e messaggi di errore seg
 - Solo chi ha creato la clip (o un amministratore) può scaricarla. Il pulsante Scarica crea un link temporaneo valido 5 minuti: chi lo riceve in quel periodo può usarlo.
 - Se durante la registrazione cambi contenuto o chiudi il player, la registrazione viene annullata.
 - Le clip sono salvate nella cartella cache di Jellyfin (`<cache>/jellyclip`).
-- **Diagnostica**: lo script scrive nel log di Jellyfin alcune righe "JellyClip client" a ogni avvio (al massimo 60 al minuto).
+- **Diagnostica**: lo script scrive nel log di Jellyfin alcune righe "JellyClip client" a ogni avvio (al massimo 60 al minuto). Si può disattivare nelle impostazioni.
+- **Permessi**: chi non può creare clip non vede i pulsanti, e il server rifiuta le sue richieste. Una modifica vale dalla ricarica della pagina. Le clip che aveva già creato restano disponibili fino alla scadenza.
+- Il log di Jellyfin riporta quale utente crea ogni clip.
 
 ## API
 
@@ -116,6 +122,7 @@ Pulsanti del player, ritocco, telecomando, impostazioni e messaggi di errore seg
 - `DELETE /JellyClip/Clips/{id}`
 - `GET /JellyClip/Items/{itemId}/Info`: durata, HDR e tracce di sottotitoli utilizzabili
 - `GET /JellyClip/Items/{itemId}/Frame?t=secondi`: fotogramma JPEG (per il ritocco)
+- `GET /JellyClip/Items/{itemId}/Preview?start=&end=`: piccolo MP4 del tratto scelto (primi 60 secondi)
 - `GET /JellyClip/Remote`: pagina telecomando
 - `GET /JellyClip/Remote/Sessions`: dispositivi dell'utente in riproduzione, con posizione stimata e stato REC
 - `POST /JellyClip/Remote/Sessions/{sessionId}/Start` · `/Stop` · `/Cancel` · `/Last?seconds=30` (Stop e Last restituiscono la bozza da confermare con `POST /JellyClip/Clips`)

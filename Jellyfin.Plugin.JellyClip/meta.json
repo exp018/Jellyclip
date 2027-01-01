@@ -1,6 +1,6 @@
 {
   "category": "General",
-  "changelog": "The plugin now follows the language set in Jellyfin: English, Italian, Spanish, French, German and Portuguese",
+  "changelog": "Watch clips without downloading them, preview the selected part before creating a clip, see the encoding progress, and choose which users can create clips",
   "description": "Create clips of what you are watching, as you watch it. Clips stay on the server for a limited time (10 minutes by default).",
   "guid": "68d6abfa-11eb-4f9f-b204-6889bc708eab",
   "imagePath": "jellyclip.png",
@@ -8,8 +8,8 @@
   "overview": "Temporary clips from the player",
   "owner": "exp018",
   "targetAbi": "12.4.0.0",
-  "timestamp": "2026-12-12T00:00:00.0000000Z",
-  "version": "1.4.0.0",
+  "timestamp": "2026-12-31T00:00:00.0000000Z",
+  "version": "1.5.0.0",
   "status": "Active",
   "autoUpdate": true,
   "assemblies": [ "Jellyfin.Plugin.JellyClip.dll" ]

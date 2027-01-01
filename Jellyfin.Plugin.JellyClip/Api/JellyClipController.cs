@@ -105,7 +105,7 @@ public sealed class JellyClipController : ControllerBase
     [AllowAnonymous]
     public ActionResult ClientLog([FromBody] ClientLogRequest request)
     {
-        if (AllowLog())
+        if (ClipManager.Config.ClientDiagnostics && AllowLog())
         {
             _logger.LogInformation("JellyClip client: {Event} {Detail} ({Client})", Short(request.Event, 40), Short(request.Detail, 200), ClientDescription());
         }
@@ -113,11 +113,12 @@ public sealed class JellyClipController : ControllerBase
         return NoContent();
     }
 
-    /// <summary>Client settings (defaults and limits).</summary>
+    /// <summary>Client settings (defaults, limits and whether this user may create clips).</summary>
     [HttpGet("Settings")]
     [Authorize]
-    public ActionResult GetSettings()
+    public async Task<ActionResult> GetSettings()
     {
+        var user = (await _authContext.GetAuthorizationInfo(Request).ConfigureAwait(false)).User;
         var c = ClipManager.Config;
         return Ok(new
         {
@@ -126,6 +127,7 @@ public sealed class JellyClipController : ControllerBase
             c.MaxClipsPerUser,
             c.GifMaxSeconds,
             c.AllowSubtitleBurnIn,
+            Allowed = user is null || ClipManager.IsAllowed(user),
             Version = PluginVersion
         });
     }
@@ -140,6 +142,11 @@ public sealed class JellyClipController : ControllerBase
         if (user is null)
         {
             return Unauthorized();
+        }
+
+        if (!ClipManager.IsAllowed(user))
+        {
+            return NotAllowed();
         }
 
         var item = _libraryManager.GetItemById(request.ItemId);
@@ -268,6 +275,11 @@ public sealed class JellyClipController : ControllerBase
             return NotFound(ApiError(new ClipException("err.notFound")));
         }
 
+        if (!ClipManager.IsAllowed(user))
+        {
+            return NotAllowed();
+        }
+
         try
         {
             var source = _clipManager.ResolveSource(user, item, mediaSourceId, null);
@@ -303,6 +315,11 @@ public sealed class JellyClipController : ControllerBase
             return NotFound();
         }
 
+        if (!ClipManager.IsAllowed(user))
+        {
+            return NotAllowed();
+        }
+
         try
         {
             var jpeg = await _clipManager.GetFrameAsync(user, item, mediaSourceId, t).ConfigureAwait(false);
@@ -317,6 +334,55 @@ public sealed class JellyClipController : ControllerBase
         catch (InvalidOperationException ex)
         {
             return BadRequest(ApiError(ex));
+        }
+    }
+
+    /// <summary>A small MP4 of the selected part of an item (first 60 seconds), to check it before creating the clip.</summary>
+    [HttpGet("Items/{itemId}/Preview")]
+    [Authorize]
+    public async Task<ActionResult> Preview([FromRoute] Guid itemId, [FromQuery] double start, [FromQuery] double end, [FromQuery] string? mediaSourceId, [FromQuery] int? audioStreamIndex)
+    {
+        var user = (await _authContext.GetAuthorizationInfo(Request).ConfigureAwait(false)).User;
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var item = _libraryManager.GetItemById(itemId);
+        if (item is null || !item.IsVisible(user, false))
+        {
+            return NotFound(ApiError(new ClipException("err.notFound")));
+        }
+
+        if (!ClipManager.IsAllowed(user))
+        {
+            return NotAllowed();
+        }
+
+        // Also false for NaN, which would otherwise reach ffmpeg.
+        if (!(end - start >= 1))
+        {
+            return BadRequest(ApiError(new ClipException("err.tooShort")));
+        }
+
+        try
+        {
+            var mp4 = await _clipManager.GetPreviewAsync(user, item, mediaSourceId, audioStreamIndex, start, end - start, HttpContext.RequestAborted).ConfigureAwait(false);
+            if (mp4 is null)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
+            Response.Headers.CacheControl = "private, max-age=600";
+            return File(mp4, "video/mp4");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiError(ex));
+        }
+        catch (OperationCanceledException)
+        {
+            return StatusCode(StatusCodes.Status499ClientClosedRequest);
         }
     }
 
@@ -418,7 +484,7 @@ public sealed class JellyClipController : ControllerBase
     [Produces("application/javascript")]
     public ActionResult ClientScript([FromQuery] string? v)
     {
-        if (AllowLog())
+        if (ClipManager.Config.ClientDiagnostics && AllowLog())
         {
             _logger.LogInformation("JellyClip: client script requested ({Client})", ClientDescription());
         }
@@ -458,6 +524,8 @@ public sealed class JellyClipController : ControllerBase
         ? new { Error = c.Message, ErrorCode = c.Code, ErrorArgs = c.Args }
         : new { Error = ex.Message };
 
+    private ObjectResult NotAllowed() => StatusCode(StatusCodes.Status403Forbidden, ApiError(new ClipException("err.notAllowed")));
+
     /// <summary>Plain 404 text, in the browser's language, for links opened directly in the browser.</summary>
     private ContentResult NotFoundPage(string key) => new()
     {
@@ -489,6 +557,7 @@ public sealed class JellyClipController : ControllerBase
         c.SubtitleLabel,
         c.Tonemapped,
         c.Encoder,
-        c.HasThumbnail
+        c.HasThumbnail,
+        c.Progress
     };
 }
